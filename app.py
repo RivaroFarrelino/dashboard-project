@@ -558,7 +558,7 @@ def _filter_penagihan(args):
     elif periode == "tahun":
         sejak = date(date.today().year, 1, 1)
     if sejak:
-        where += "AND f.tgl >= %s "
+        where += "AND " + TGL_SO + " >= %s "
         params.append(sejak)
     q = args.get("q", "").strip()[:100]
     if q:
