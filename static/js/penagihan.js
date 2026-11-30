@@ -115,7 +115,7 @@ function isiFilterUi() {
   $('f-n').hidden = !n;
   $('btn-filter').classList.toggle('ada', n > 0);
   const pil = [];
-  if (f.periode !== FILTER_AWAL.periode) pil.push(['periode', `Output: ${LABEL_PERIODE[f.periode].toLowerCase()}`]);
+  if (f.periode !== FILTER_AWAL.periode) pil.push(['periode', `Order: ${LABEL_PERIODE[f.periode].toLowerCase()}`]);
   f.progres.forEach(p => pil.push([`fp3:${p}`, `FP3 ${LABEL_PROGRES[p]}`]));
   f.kontrak.forEach(p => pil.push([`kontrak:${p}`, `Kontrak ${LABEL_KONTRAK[p]}`]));
   $('f-aktif').innerHTML = pil.map(([k, label]) =>
