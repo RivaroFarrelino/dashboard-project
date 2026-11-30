@@ -645,11 +645,15 @@ def api_penagihan():
     return jsonify(ringkas=ringkas, total=total, halaman=halaman, ukuran=UKURAN_HALAMAN_SO, rows=rows)
 
 
+SQL_FP3 = (
+    "SELECT l.document_no AS so_no, SUM(l.line_amount) AS nilai FROM bc_sales_line l "
+    "JOIN bc_item i ON i.no = l.item_no AND i.item_type = 'Inventory' "
+    "WHERE l.brand = %s AND l.type = 'Item' GROUP BY l.document_no"
+)
 SQL_PROGRES = (
     "SELECT fg.so_no, IF(ABS(COALESCE(h.proforma_amount_created, 0) - fg.nilai) <= 1, 100, "
     "COALESCE(h.proforma_amount_created, 0) / fg.nilai * 100) AS pct "
-    "FROM (SELECT l.document_no AS so_no, SUM(l.line_amount) AS nilai FROM bc_sales_line l "
-    "WHERE " + FG_COND + " GROUP BY l.document_no HAVING nilai > 0) fg "
+    "FROM (" + SQL_FP3 + " HAVING nilai > 0) fg "
     "JOIN bc_sales_header h ON h.no = fg.so_no"
 )
 SQL_PROGRES_KONTRAK = (
@@ -686,8 +690,7 @@ def api_penagihan_banding():
         "FROM (SELECT l.document_no AS so_no, COUNT(*) AS jml, SUM(t.is_ticked = 1) AS jml_tagih, "
         "COUNT(DISTINCT " + FPPP_KODE + ") AS n_fppp "
         + FROM_PENAGIHAN + where + FILTER_STATUS["semua"] + "GROUP BY l.document_no) x "
-        "JOIN (SELECT l.document_no AS so_no, SUM(l.line_amount) AS nilai FROM bc_sales_line l "
-        "WHERE " + FG_COND + " GROUP BY l.document_no) fp ON fp.so_no = x.so_no "
+        "JOIN (" + SQL_FP3 + ") fp ON fp.so_no = x.so_no "
         "JOIN bc_sales_header h ON h.no = x.so_no",
         params + [BRAND],
     )
