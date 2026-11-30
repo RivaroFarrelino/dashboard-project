@@ -8,15 +8,18 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from urllib import error as urlerror, request as urlrequest
 
-from flask import Flask, g, jsonify, redirect, render_template, request
+from flask import Flask, g, jsonify, redirect, render_template, request, session
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 
 import auth
 import db
 
-BRAND = "AST"
-BRAND_NAMA = "Astral"
+BRANDS = {
+    "AST": {"nama": "Astral", "pi_item": "SALES-AST-PL", "pi_lokasi": "FG-AST", "pi_series": "PI-AST"},
+    "MAX": {"nama": "Alphamax", "pi_item": "SALES-ALPHAMAX-PL", "pi_lokasi": "FG-MAX", "pi_series": "PI-MAX"},
+}
+BRAND_AWAL = "AST"
 PESAN_GAGAL = "Data belum bisa dimuat. Coba lagi beberapa saat lagi."
 ASET_VERSI = str(int(max(
     (os.path.getmtime(os.path.join(d, f)) for d, _, fs in os.walk(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")) for f in fs),
@@ -45,8 +48,6 @@ logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime
 log = logging.getLogger("dashboard")
 N8N_PROFORMA_URL = os.environ.get("N8N_PROFORMA_URL", "").strip()
 N8N_PROFORMA_TOKEN = os.environ.get("N8N_PROFORMA_TOKEN", "").strip()
-PI_ITEM = "SALES-AST-PL"
-PI_LOKASI = "FG-AST"
 PI_JATUH_TEMPO = 30
 PI_TIPE = ("Phase", "Final")
 
@@ -63,9 +64,33 @@ def handle_error(err):
     return render_template("error.html", pesan=PESAN_GAGAL), 500
 
 
+def merk():
+    b = g.get("brand")
+    if b:
+        return b
+    b = session.get("brand")
+    g.brand = b if b in BRANDS else BRAND_AWAL
+    return g.brand
+
+
+def merk_cfg():
+    return BRANDS[merk()]
+
+
 @app.context_processor
 def inject_globals():
-    return {"brand_nama": BRAND_NAMA, "user": g.get("user"), "aset_v": ASET_VERSI}
+    return {"brand_kode": merk(), "brand_nama": merk_cfg()["nama"], "daftar_brand": BRANDS,
+            "user": g.get("user"), "aset_v": ASET_VERSI}
+
+
+@app.post("/api/brand")
+def api_brand():
+    kode = str((request.get_json(silent=True) or {}).get("brand", "")).upper()
+    if kode not in BRANDS:
+        return jsonify(pesan="Brand tidak dikenal."), 400
+    session["brand"] = kode
+    g.brand = kode
+    return jsonify(brand=kode, nama=BRANDS[kode]["nama"])
 
 
 @app.get("/")
@@ -94,7 +119,7 @@ def api_info():
     row = db.query_one(
         "SELECT DATE_FORMAT(MAX(finished_at), '%%Y-%%m-%%d %%H:%%i') AS sync_terakhir "
         "FROM app_sync_log WHERE brand = %s AND status = 'OK'",
-        (BRAND,),
+        (merk(),),
     )
     return jsonify(sync_terakhir=row["sync_terakhir"] if row else None)
 
@@ -111,7 +136,7 @@ def api_projects():
         "WHERE brand = %s AND project_code IS NOT NULL "
         "AND (project_code LIKE %s OR project_name LIKE %s OR sell_to_customer_name LIKE %s OR no LIKE %s) "
         "GROUP BY project_code ORDER BY so_terakhir DESC LIMIT 30",
-        (q, like, BRAND, like, like, like, like),
+        (q, like, merk(), like, like, like, like),
     )
     return jsonify(rows)
 
@@ -163,13 +188,13 @@ def api_projects_opsi():
     sales = db.query(
         "SELECT DISTINCT sales_dim5 AS sales FROM bc_sales_header "
         "WHERE brand = %s AND sales_dim5 IS NOT NULL AND sales_dim5 <> '' ORDER BY sales_dim5",
-        (BRAND,),
+        (merk(),),
     )
     tgl = TGL_SO.replace("h.", "")
     tahun = db.query(
         "SELECT DISTINCT YEAR(" + tgl + ") AS tahun FROM bc_sales_header "
         "WHERE brand = %s AND project_code IS NOT NULL AND " + tgl + " IS NOT NULL ORDER BY tahun DESC",
-        (BRAND,),
+        (merk(),),
     )
     return jsonify(sales=[r["sales"] for r in sales], tahun=[r["tahun"] for r in tahun])
 
@@ -177,7 +202,7 @@ def api_projects_opsi():
 @app.get("/api/projects/daftar")
 def api_projects_daftar():
     a = request.args
-    having, params = [], [BRAND]
+    having, params = [], [merk()]
     q = a.get("q", "").strip()[:100]
     if q:
         like = f"%{q}%"
@@ -267,8 +292,8 @@ def _ke_rupiah(r, kurs):
 @app.get("/api/project/<kode>")
 def api_project(kode):
     so_rows = db.query(
-        "SELECT * FROM v_project_so WHERE project_code = %s ORDER BY tanggal_so DESC, so_no DESC",
-        (kode,),
+        "SELECT * FROM v_project_so WHERE project_code = %s AND brand = %s ORDER BY tanggal_so DESC, so_no DESC",
+        (kode, merk()),
     )
     if not so_rows:
         return jsonify(pesan="Project tidak ditemukan."), 404
@@ -286,7 +311,7 @@ def api_project(kode):
         "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai FROM v_omzet o "
         "JOIN bc_sales_header h ON h.no = o.so_no WHERE h.brand = %s AND h.project_code = %s "
         "ORDER BY o.so_no, o.omzet_ke",
-        (BRAND, kode),
+        (merk(), kode),
     ):
         omzet.setdefault(r["so_no"], []).append(
             {"ke": r["omzet_ke"], "tanggal": r["tanggal"], "bulan": r["bulan"], "nilai": r["nilai"]})
@@ -299,7 +324,7 @@ def api_project(kode):
         "SUM(c.qty_item) AS qty_item, SUM(c.qty_ship) AS qty_ship "
         "FROM app_calc_so c JOIN bc_sales_header h ON h.no = c.so_no "
         "WHERE h.brand = %s AND h.project_code = %s",
-        (BRAND, kode),
+        (merk(), kode),
     ) or {}
 
     for r in so_rows:
@@ -371,7 +396,7 @@ def api_so_dokumen(so_no):
         "COALESCE((SELECT SUM(pl.amount_ori) FROM bc_proforma_line pl WHERE pl.document_no = h.no), 0) AS amount_ori, "
         "COALESCE((SELECT SUM(ci.amount) FROM bc_cashier_in_line ci WHERE ci.document_no = h.no AND ci.brand = %s), 0) AS dibayar "
         "FROM bc_proforma_header h WHERE h.nomor_so = %s ORDER BY h.posting_date, h.no",
-        (BRAND, so_no),
+        (merk(), so_no),
     )
     for p in proforma:
         kurs = float(p["kurs"] or 0)
@@ -417,7 +442,7 @@ def api_omzet_bulan():
         "SELECT o.bulan, SUM(o.nilai) AS omzet, COUNT(*) AS jml "
         "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no "
         "WHERE h.brand = %s" + (" AND h.sales_dim5 = %s" if sales else "") + " GROUP BY o.bulan ORDER BY o.bulan",
-        (BRAND, sales) if sales else (BRAND,),
+        (merk(), sales) if sales else (merk(),),
     )
     return jsonify(rows)
 
@@ -447,7 +472,7 @@ def api_omzet():
         "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no "
         "WHERE h.brand = %s" + filter_sales + " AND o.so_no IN (SELECT x.so_no FROM v_omzet x WHERE x.tanggal BETWEEN %s AND %s) "
         "ORDER BY o.so_no, o.omzet_ke",
-        [BRAND] + p_sales + [dari, sampai],
+        [merk()] + p_sales + [dari, sampai],
     )
     per_so = {}
     for e in events:
@@ -522,7 +547,7 @@ FPPP_NO = (
 )
 UKURAN_HALAMAN_SO = 25
 FG_COND = (
-    "l.brand = %s AND l.type = 'Item' AND l.item_no <> 'SO-AST' "
+    "l.brand = %s AND l.type = 'Item' AND l.item_no NOT LIKE 'SO-%%' "
     "AND COALESCE(l.parent_item_no, l.item_no) = l.item_no AND l.line_amount <> 0"
 )
 FPPP_STAT = (
@@ -551,7 +576,7 @@ FILTER_STATUS = {
 def _filter_penagihan(args):
     periode = args.get("periode", "semua")
     where = "WHERE " + FG_COND + " "
-    params = [BRAND, BRAND]
+    params = [merk(), merk()]
     sejak = None
     if periode in PERIODE_HARI:
         sejak = date.today() - timedelta(days=PERIODE_HARI[periode])
@@ -576,14 +601,14 @@ def _filter_penagihan(args):
             "AND l.document_no IN (SELECT pg.so_no FROM (" + SQL_PROGRES + ") pg WHERE "
             + " OR ".join(PROGRES[p] for p in progres) + ") "
         )
-        params.append(BRAND)
+        params.append(merk())
     kontrak = [p for p in str(args.get("kontrak", "")).split(",") if p in PERSEN]
     if kontrak:
         where += (
             "AND l.document_no IN (SELECT pg.so_no FROM (" + SQL_PROGRES_KONTRAK + ") pg WHERE "
             + " OR ".join(PERSEN[p] for p in kontrak) + ") "
         )
-        params.append(BRAND)
+        params.append(merk())
     return where, params
 
 
@@ -692,7 +717,7 @@ def api_penagihan_banding():
         + FROM_PENAGIHAN + where + FILTER_STATUS["semua"] + "GROUP BY l.document_no) x "
         "JOIN (" + SQL_FP3 + ") fp ON fp.so_no = x.so_no "
         "JOIN bc_sales_header h ON h.no = x.so_no",
-        params + [BRAND],
+        params + [merk()],
     )
     return jsonify(r)
 
@@ -723,7 +748,7 @@ def _usul_proforma(so_list, baris_dipilih):
         "SELECT l.document_no AS so_no, COUNT(*) AS n FROM bc_sales_line l "
         "LEFT JOIN app_fg_tagih t ON t.so_no = l.document_no AND t.line_no = l.line_no AND t.is_ticked = 1 "
         "WHERE l.document_no IN (" + tanda + ") AND " + FG_COND + " AND t.so_no IS NULL GROUP BY l.document_no",
-        so_list + [BRAND],
+        so_list + [merk()],
     )}
     jml_pl = {r["so_no"]: int(r["n"] or 0) for r in db.query(
         "SELECT x.so_no, COUNT(*) AS n FROM ("
@@ -800,6 +825,8 @@ def _buat_proforma(so_no, usul, amount, tipe, batch, oleh):
     hasil = _panggil_n8n({
         "aksi": "buat",
         "kunci": key,
+        "brand": merk(),
+        "series": merk_cfg()["pi_series"],
         "header": {
             "Sell_to_Customer_No": usul.get("customer_no"),
             "Nomor_SO": so_no,
@@ -808,15 +835,15 @@ def _buat_proforma(so_no, usul, amount, tipe, batch, oleh):
             "WorkDescriptionTxt": work,
             "Posting_Date": posting.isoformat(),
             "Due_Date": jatuh.isoformat(),
-            "Location_Code": PI_LOKASI,
-            "Shortcut_Dimension_1_Code": BRAND,
+            "Location_Code": merk_cfg()["pi_lokasi"],
+            "Shortcut_Dimension_1_Code": merk(),
             "Shortcut_Dimension_2_Code": usul.get("project_code") or "",
         },
         "baris": {
-            "No": PI_ITEM,
+            "No": merk_cfg()["pi_item"],
             "Description": f"ALUMINIUM DOOR & WINDOW {usul['ext_doc']}"[:100],
-            "Description_2": "PELUNASAN " + BRAND,
-            "Location_Code": PI_LOKASI,
+            "Description_2": "PELUNASAN " + merk(),
+            "Location_Code": merk_cfg()["pi_lokasi"],
             "Quantity": 1,
             "Unit_Price": amount,
             "Shortcut_Dimension_2_Code": usul.get("project_code") or "",
@@ -861,7 +888,7 @@ def _baris_tagih(kunci):
         "FROM bc_sales_line l LEFT JOIN app_fg_tagih t ON t.so_no = l.document_no AND t.line_no = l.line_no "
         "LEFT JOIN bc_item i ON i.no = l.item_no "
         "WHERE l.brand = %s AND (" + kondisi + ")",
-        [BRAND] + [v for k in kunci for v in k],
+        [merk()] + [v for k in kunci for v in k],
     )
     urut = {k: i for i, k in enumerate(kunci)}
     return sorted(rows, key=lambda r: urut.get((r["so_no"], r["line_no"]), 0))
@@ -893,7 +920,7 @@ def _posisi_kontrak(so_list):
         "WHERE pi.nomor_so IN (" + tanda + ") AND NOT (pi.is_batal = 1 AND COALESCE((SELECT SUM(pl.line_amount) FROM bc_proforma_line pl WHERE pl.document_no = pi.no), 0) >= 0) "
         "AND (pi.proforma_type = %s OR (pi.proforma_type IS NULL AND pi.external_document_no LIKE %s)) "
         "GROUP BY pi.nomor_so",
-        [BRAND] + so_list + ["Down Payment", "%-DP%"],
+        [merk()] + so_list + ["Down Payment", "%-DP%"],
     )}
     sudah = {r["so_no"]: float(r["nominal"] or 0) for r in db.query(
         "SELECT t.so_no, SUM(COALESCE(t.nilai_tagih, ROUND(l.line_amount))) AS nominal "
@@ -1064,7 +1091,7 @@ def api_penagihan_riwayat(so_no):
         "SELECT h.no AS so_no, h.sell_to_customer_name AS customer, h.project_code, h.payment_terms_code AS top, "
         "h.contract_amount AS kontrak, COALESCE(c.paid, 0) AS cash_in "
         "FROM bc_sales_header h LEFT JOIN app_calc_so c ON c.so_no = h.no WHERE h.no = %s AND h.brand = %s",
-        (so_no, BRAND),
+        (so_no, merk()),
     )
     if not h:
         return jsonify(pesan="SO tidak ditemukan."), 404
@@ -1101,7 +1128,7 @@ def api_penagihan_riwayat(so_no):
         ") x JOIN bc_proforma_header pi ON pi.no = x.pi_no "
         "WHERE pi.nomor_so = %s AND NOT (pi.is_batal = 1 AND COALESCE((SELECT SUM(pl.line_amount) FROM bc_proforma_line pl WHERE pl.document_no = pi.no), 0) >= 0) "
         "AND (pi.proforma_type = %s OR (pi.proforma_type IS NULL AND pi.external_document_no LIKE %s))",
-        (BRAND, so_no, "Down Payment", "%-DP%"),
+        (merk(), so_no, "Down Payment", "%-DP%"),
     ) or {}
     kontrak = float(h["kontrak"] or 0)
     dp_so = float(dp.get("dp") or 0)
@@ -1133,7 +1160,7 @@ SQL_PROFORMA = (
 @app.get("/api/proforma")
 def api_proforma():
     a = request.args
-    where, params = "WHERE p.status = 'DIBUAT' AND p.pi_no IS NOT NULL ", []
+    where, params = "WHERE p.status = 'DIBUAT' AND p.pi_no IS NOT NULL AND s.brand = %s ", [merk()]
     q = a.get("q", "").strip()[:100]
     if q:
         like = f"%{q}%"
