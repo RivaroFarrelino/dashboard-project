@@ -18,7 +18,7 @@ function tampilPesan(teksPesan) {
   el.hidden = !teksPesan;
 }
 
-const KUNCI_TERAKHIR = 'project_terakhir';
+const KUNCI_TERAKHIR = `project_terakhir_${document.body.dataset.brand || ''}`;
 
 function bacaTerakhir() {
   try {
@@ -143,7 +143,7 @@ function setupCari() {
   }
 }
 
-const KUNCI_POSISI = 'project_posisi';
+const KUNCI_POSISI = `project_posisi_${document.body.dataset.brand || ''}`;
 
 function simpanPosisi() {
   try { sessionStorage.setItem(KUNCI_POSISI, location.search); } catch (e) { return; }
