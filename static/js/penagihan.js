@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const state = { f: { periode: '90', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
+const state = { f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
 
 const kunci = r => `${r.so_no}|${r.line_no}`;
 
@@ -97,7 +97,7 @@ async function muatBanding(paksa = false) {
   }
 }
 
-const FILTER_AWAL = { periode: '90' };
+const FILTER_AWAL = { periode: 'semua' };
 const PROGRES = [['100', 'Finished'], ['lt50', '< 50%'], ['50_85', '50–85%'], ['85_99', '85–99%']];
 const LABEL_PROGRES = Object.fromEntries(PROGRES);
 const KONTRAK = [['0', '0%'], ['30', '30%'], ['50', '50%'], ['70', '70%'], ['100', '100%'], ['lebih', '> 100%']];
