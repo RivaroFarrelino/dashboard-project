@@ -729,7 +729,8 @@ def _usul_proforma(so_list, baris_dipilih):
         "SELECT x.so_no, COUNT(*) AS n FROM ("
         "SELECT nomor_so AS so_no, no FROM bc_proforma_header WHERE nomor_so IN (" + tanda + ") "
         "AND missing_in_bc_since IS NULL AND external_document_no LIKE %s "
-        "UNION SELECT so_no, pi_no FROM app_proforma WHERE so_no IN (" + tanda + ") AND status = 'DIBUAT'"
+        "UNION SELECT so_no, pi_no FROM app_proforma WHERE so_no IN (" + tanda + ") AND status = 'DIBUAT' "
+        "AND pi_no NOT IN (SELECT no FROM bc_proforma_header WHERE missing_in_bc_since IS NOT NULL)"
         ") x GROUP BY x.so_no",
         so_list + ["%-PL%"] + so_list,
     )}
@@ -913,7 +914,7 @@ def _posisi_kontrak(so_list):
         pi[r["so_no"]] = pi.get(r["so_no"], 0) + amt
     for r in db.query(
         "SELECT so_no, SUM(amount) AS amt FROM app_proforma WHERE so_no IN (" + tanda + ") AND status = 'DIBUAT' "
-        "AND pi_no NOT IN (SELECT no FROM bc_proforma_header WHERE missing_in_bc_since IS NULL) GROUP BY so_no",
+        "AND pi_no NOT IN (SELECT no FROM bc_proforma_header) GROUP BY so_no",
         so_list,
     ):
         pi[r["so_no"]] = pi.get(r["so_no"], 0) + float(r["amt"] or 0)
