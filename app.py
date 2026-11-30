@@ -549,7 +549,7 @@ FILTER_STATUS = {
 
 
 def _filter_penagihan(args):
-    periode = args.get("periode", "90")
+    periode = args.get("periode", "semua")
     where = "WHERE " + FG_COND + " "
     params = [BRAND, BRAND]
     sejak = None
