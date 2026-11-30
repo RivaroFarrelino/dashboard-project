@@ -108,3 +108,48 @@ function kirimJson(url, body) {
     el.textContent = '';
   }
 })();
+
+(() => {
+  const wadah = document.getElementById('merk');
+  if (!wadah) return;
+  const btn = document.getElementById('merk-btn');
+  const menu = document.getElementById('merk-menu');
+  const opsi = () => [...menu.querySelectorAll('.merk-opsi')];
+  const buka = fokus => {
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    if (fokus) (menu.querySelector('.merk-opsi.aktif') || opsi()[0]).focus();
+  };
+  const tutup = kembali => {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    if (kembali) btn.focus();
+  };
+  btn.addEventListener('click', () => (menu.hidden ? buka(false) : tutup(false)));
+  btn.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); buka(true); }
+  });
+  menu.addEventListener('keydown', e => {
+    const list = opsi();
+    const i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') tutup(e.key === 'Escape');
+  });
+  document.addEventListener('click', e => { if (!wadah.contains(e.target)) tutup(false); });
+  menu.addEventListener('click', async e => {
+    const o = e.target.closest('.merk-opsi');
+    if (!o) return;
+    if (o.classList.contains('aktif')) { tutup(true); return; }
+    tutup(false);
+    wadah.classList.add('memuat');
+    try {
+      await kirimJson('/api/brand', { brand: o.dataset.brand });
+      location.href = location.pathname;
+    } catch (err) {
+      wadah.classList.remove('memuat');
+      if (typeof toast === 'function') toast(err.message);
+    }
+  });
+})();
