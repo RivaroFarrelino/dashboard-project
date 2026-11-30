@@ -12,7 +12,7 @@
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=aset_v) }}">
 </head>
-<body>
+<body data-brand="{{ brand_kode }}">
   <div class="layout">
     <aside class="sidebar">
       <div class="logo">
@@ -22,7 +22,22 @@
           <div class="logo-sub">PT Allure Alluminio</div>
         </div>
       </div>
-      <div class="brand-pill">Brand: <strong>{{ brand_nama }}</strong></div>
+      <div class="merk" id="merk">
+        <button type="button" class="merk-btn" id="merk-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="merk-menu">
+          <span class="merk-logo" data-b="{{ brand_kode }}">{{ brand_kode }}</span>
+          <span class="merk-teks"><span class="merk-label">Brand</span><span class="merk-nama">{{ brand_nama }}</span></span>
+          <svg class="merk-panah" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></svg>
+        </button>
+        <div class="merk-menu" id="merk-menu" role="listbox" aria-label="Pilih brand" hidden>
+          {% for kode, b in daftar_brand.items() %}
+          <button type="button" role="option" class="merk-opsi{% if kode == brand_kode %} aktif{% endif %}" data-brand="{{ kode }}" aria-selected="{{ 'true' if kode == brand_kode else 'false' }}">
+            <span class="merk-logo" data-b="{{ kode }}">{{ kode }}</span>
+            <span class="merk-teks"><span class="merk-nama">{{ b.nama }}</span></span>
+            <svg class="merk-cek" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
       <nav class="nav">
         <a href="/project" class="nav-item {% if active == 'project' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h12"/></svg><span>Project</span>
