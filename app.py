@@ -325,7 +325,7 @@ def api_project(kode):
         "kode": kode,
         "nama": utama["project_name"],
         "customer": utama["customer"],
-        "alamat": utama["alamat"],
+        "alamat": (db.query_one("SELECT alamat FROM app_project_alamat WHERE project_code = %s", (kode,)) or {}).get("alamat") or "-",
         "jml_so": len(so_rows),
         "jml_closed": sum(1 for r in so_rows if r["is_closed"]),
         "kontrak": kontrak,
