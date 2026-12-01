@@ -1268,5 +1268,151 @@ def api_proforma_ubah(pid):
     return jsonify(ok=True)
 
 
+CEK_KATEGORI = {
+    "sales": ("sales_dim5", "x.n_isi <> 1"),
+    "arsitek": ("arsitek_dim7", "x.n_kosong > 0"),
+    "kontraktor": ("kontraktor_dim8", "x.n_kosong > 0"),
+}
+UKURAN_CEK = 50
+
+
+def _isi(kolom):
+    return f"NULLIF(TRIM(h.{kolom}), '')"
+
+
+def _sql_cek(kategori, satu_project=False):
+    kolom, kondisi = CEK_KATEGORI[kategori]
+    v = _isi(kolom)
+    cust = "NULLIF(TRIM(h.sell_to_customer_name), '')"
+    sidik = "MD5(COALESCE(x.nilai, ''))" if kategori == "sales" else "MD5(COALESCE(x.so_kosong, ''))"
+    dalam = (
+        "SELECT h.project_code, MAX(h.project_name) AS project_name, COUNT(*) AS n_so, "
+        "MAX(COALESCE(h.order_date, h.posting_date)) AS tgl_akhir, "
+        f"GROUP_CONCAT(DISTINCT {cust} ORDER BY {cust} SEPARATOR '\n') AS customer, "
+        f"COUNT(DISTINCT {v}) AS n_isi, SUM({v} IS NULL) AS n_kosong, "
+        f"GROUP_CONCAT(DISTINCT {v} ORDER BY {v} SEPARATOR '\n') AS nilai, "
+        f"GROUP_CONCAT(IF({v} IS NULL, h.no, NULL) ORDER BY h.no SEPARATOR ',') AS so_kosong "
+        "FROM bc_sales_header h "
+        "WHERE h.brand = %s AND h.missing_in_bc_since IS NULL AND TRIM(COALESCE(h.project_code, '')) <> '' "
+        + ("AND h.project_code = %s " if satu_project else "")
+        + "GROUP BY h.project_code"
+    )
+    return (
+        f"SELECT x.*, {sidik} AS sidik FROM ({dalam}) x "
+        f"LEFT JOIN app_cek_data c ON c.brand = %s AND c.kategori = %s AND c.project_code = x.project_code AND c.sidik = {sidik} "
+        f"WHERE c.id IS NULL AND ({kondisi}) "
+    )
+
+
+def _siapkan_concat():
+    db.query("SET SESSION group_concat_max_len = 1000000")
+
+
+@app.get("/data-bermasalah")
+def page_bermasalah():
+    return render_template("bermasalah.html", active="bermasalah")
+
+
+@app.get("/api/data-bermasalah/jumlah")
+def api_bermasalah_jumlah():
+    _siapkan_concat()
+    hasil = {}
+    for k in CEK_KATEGORI:
+        hasil[k] = db.query_one(
+            "SELECT COUNT(*) AS n FROM (" + _sql_cek(k) + ") t", (merk(), merk(), k),
+        )["n"]
+    return jsonify(hasil)
+
+
+@app.get("/api/data-bermasalah")
+def api_bermasalah():
+    a = request.args
+    kategori = a.get("kategori", "sales")
+    if kategori not in CEK_KATEGORI:
+        return jsonify(pesan="Kategori tidak dikenal."), 400
+    try:
+        halaman = max(1, int(a.get("halaman", "1")))
+    except ValueError:
+        halaman = 1
+    sql, params = _sql_cek(kategori), [merk(), merk(), kategori]
+    q = a.get("q", "").strip()[:100]
+    if q:
+        sql += "AND (x.project_code LIKE %s OR x.project_name LIKE %s OR x.customer LIKE %s OR x.nilai LIKE %s) "
+        params += [f"%{q}%"] * 4
+    _siapkan_concat()
+    total = db.query_one("SELECT COUNT(*) AS n FROM (" + sql + ") t", params)["n"]
+    rows = db.query(
+        sql + "ORDER BY x.tgl_akhir DESC, x.project_code LIMIT %s OFFSET %s",
+        params + [UKURAN_CEK, (halaman - 1) * UKURAN_CEK],
+    )
+    kode = [r["project_code"] for r in rows]
+    so = {}
+    if kode:
+        for s in db.query(
+            "SELECT h.project_code, h.no AS so_no, h.sell_to_customer_name AS customer, "
+            "COALESCE(h.order_date, h.posting_date) AS tanggal, h.status, h.contract_amount AS kontrak, "
+            + ", ".join(f"{_isi(c)} AS {k}" for k, (c, _) in CEK_KATEGORI.items())
+            + " FROM bc_sales_header h WHERE h.brand = %s AND h.missing_in_bc_since IS NULL "
+            "AND h.project_code IN (" + ", ".join(["%s"] * len(kode)) + ") "
+            "ORDER BY h.project_code, tanggal DESC, h.no",
+            [merk()] + kode,
+        ):
+            so.setdefault(s.pop("project_code"), []).append(s)
+    for r in rows:
+        r["so"] = so.get(r["project_code"], [])
+        r["customer"] = [c for c in (r.get("customer") or "").split("\n") if c]
+        r["nilai"] = [c for c in (r.get("nilai") or "").split("\n") if c]
+        r.pop("so_kosong", None)
+    return jsonify(rows=rows, total=total, halaman=halaman, ukuran=UKURAN_CEK)
+
+
+@app.post("/api/data-bermasalah/konfirmasi")
+def api_bermasalah_konfirmasi():
+    data = request.get_json(silent=True) or {}
+    kategori = str(data.get("kategori", ""))
+    kode = str(data.get("project_code", "")).strip()[:20]
+    sidik = str(data.get("sidik", "")).strip().lower()
+    if kategori not in CEK_KATEGORI or not kode or not re.fullmatch(r"[0-9a-f]{32}", sidik):
+        return jsonify(pesan="Data konfirmasi tidak valid."), 400
+    _siapkan_concat()
+    row = db.query_one(_sql_cek(kategori, True), (merk(), kode, merk(), kategori))
+    if not row:
+        return jsonify(ok=True, pesan=f"{kode} sudah tidak bermasalah.")
+    if row["sidik"] != sidik:
+        return jsonify(pesan=f"Data {kode} baru berubah. Daftar dimuat ulang."), 409
+    isi = (row.get("nilai") if kategori == "sales" else row.get("so_kosong")) or ""
+    oleh = g.user["username"]
+    db.query(
+        "INSERT IGNORE INTO app_cek_data (brand, kategori, project_code, sidik, isi, dikonfirmasi_oleh) "
+        "VALUES (%s, %s, %s, %s, %s, %s)",
+        (merk(), kategori, kode, sidik, isi.replace("\n", ", ")[:1000], oleh),
+    )
+    baru = db.query_one(
+        "SELECT id FROM app_cek_data WHERE brand = %s AND kategori = %s AND project_code = %s AND sidik = %s",
+        (merk(), kategori, kode, sidik),
+    )
+    log.info("Data bermasalah %s %s %s dikonfirmasi oleh %s", merk(), kategori, kode, oleh)
+    return jsonify(ok=True, id=baru["id"] if baru else None)
+
+
+@app.post("/api/data-bermasalah/batal")
+def api_bermasalah_batal():
+    try:
+        cid = int((request.get_json(silent=True) or {}).get("id"))
+    except (TypeError, ValueError):
+        return jsonify(pesan="Data tidak valid."), 400
+    oleh = g.user["username"]
+    row = db.query_one(
+        "SELECT project_code, kategori FROM app_cek_data WHERE id = %s AND brand = %s AND dikonfirmasi_oleh = %s "
+        "AND dikonfirmasi_pada >= NOW() - INTERVAL 10 MINUTE",
+        (cid, merk(), oleh),
+    )
+    if not row:
+        return jsonify(pesan="Konfirmasi tidak bisa dibatalkan."), 400
+    db.query("DELETE FROM app_cek_data WHERE id = %s", (cid,))
+    log.info("Konfirmasi data bermasalah %s %s dibatalkan oleh %s", row["kategori"], row["project_code"], oleh)
+    return jsonify(ok=True)
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), debug=False)
