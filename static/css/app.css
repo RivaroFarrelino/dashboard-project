@@ -778,23 +778,17 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .cek-tab:hover { color: var(--text); }
 .cek-tab.aktif { background: var(--accent-soft); color: var(--accent); }
 .cek-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.cek-jml { min-width: 22px; padding: 1px 7px; border-radius: 6px; background: var(--gray-soft); color: var(--muted); font-size: 11px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; transition: background .15s, color .15s; }
-.cek-tab.aktif .cek-jml { background: var(--surface); color: var(--accent); }
+.cek-jml { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--red-soft); color: var(--red); font-size: 11px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.cek-jml.nol { background: var(--green-soft); color: var(--green); }
 .tbl-cek tbody tr.cek-row { cursor: pointer; transition: opacity .25s, transform .25s; }
 .tbl-cek tbody tr.cek-row:hover td { background: var(--surface-2); }
 .tbl-cek tbody tr.cek-row.buka td { background: var(--accent-soft); }
 .tbl-cek tr.cek-hilang { opacity: 0; transform: translateX(12px); }
 .tbl-cek td.cek-isi { min-width: 200px; }
-.cek-chip { display: inline-flex; align-items: center; gap: 6px; margin: 2px 4px 2px 0; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500; }
-.cek-chip i { font-style: normal; color: var(--muted); font-size: 11px; font-weight: 400; }
-.cek-chip-kosong, .cek-nihil { border-style: dashed; color: var(--muted); background: transparent; }
-.cek-nihil { display: inline-flex; padding: 1px 8px; border: 1px dashed #cfd3de; border-radius: 6px; font-size: 12px; }
-.isu { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
-.isu-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
-.isu-dot.nihil { background: transparent; border: 1.5px solid #a3a8b8; box-shadow: none; }
-.isu-meter { width: 44px; height: 4px; border-radius: 99px; background: var(--gray-soft); overflow: hidden; }
-.isu-meter i { display: block; height: 100%; min-width: 3px; border-radius: 99px; background: var(--amber); }
-.isu small { color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.cek-chip { display: inline-flex; align-items: center; gap: 6px; margin: 2px 4px 2px 0; padding: 2px 9px; border-radius: 999px; background: var(--gray-soft); color: var(--text); font-size: 12px; font-weight: 500; }
+.cek-chip i { font-style: normal; color: var(--muted); font-size: 11px; }
+.cek-chip-kosong { background: var(--red-soft); color: var(--red); }
+.cek-chip-kosong i { color: var(--red); opacity: .75; }
 .cek-btn svg { width: 14px; height: 14px; }
 .cek-btn:hover { border-color: var(--green); color: var(--green); background: var(--green-soft); }
 .cek-btn.proses { opacity: .6; cursor: wait; }
