@@ -771,3 +771,31 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 
 .saring-atas .segmen { flex-shrink: 0; }
 @media (max-width: 860px) { .saring-atas { flex-wrap: wrap; } .saring-atas .saring-cari { flex-basis: 100%; max-width: none; } }
+
+.cek-tabs { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); max-width: 100%; overflow-x: auto; }
+.cek-tab { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 8px 14px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+.cek-tab:hover { color: var(--text); }
+.cek-tab.aktif { background: var(--accent-soft); color: var(--accent); }
+.cek-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cek-jml { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--red-soft); color: var(--red); font-size: 11px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.cek-jml.nol { background: var(--green-soft); color: var(--green); }
+.tbl-cek tbody tr.cek-row { cursor: pointer; transition: opacity .25s, transform .25s; }
+.tbl-cek tbody tr.cek-row:hover td { background: var(--surface-2); }
+.tbl-cek tbody tr.cek-row.buka td { background: var(--accent-soft); }
+.tbl-cek tr.cek-hilang { opacity: 0; transform: translateX(12px); }
+.tbl-cek td.cek-isi { min-width: 200px; }
+.cek-chip { display: inline-flex; align-items: center; gap: 6px; margin: 2px 4px 2px 0; padding: 2px 9px; border-radius: 999px; background: var(--gray-soft); color: var(--text); font-size: 12px; font-weight: 500; }
+.cek-chip i { font-style: normal; color: var(--muted); font-size: 11px; }
+.cek-chip-kosong { background: var(--red-soft); color: var(--red); }
+.cek-chip-kosong i { color: var(--red); opacity: .75; }
+.cek-btn svg { width: 14px; height: 14px; }
+.cek-btn:hover { border-color: var(--green); color: var(--green); background: var(--green-soft); }
+.cek-btn.proses { opacity: .6; cursor: wait; }
+.tbl th.cek-fokus, .tbl td.cek-fokus { background: var(--accent-soft); }
+.cek-kosong { padding: 48px 20px; text-align: center; color: var(--muted); white-space: normal; }
+.cek-kosong-ikon { width: 44px; height: 44px; border-radius: 14px; background: var(--green-soft); color: var(--green); display: grid; place-items: center; margin: 0 auto 10px; }
+.toast-aksi { display: flex; align-items: center; gap: 14px; }
+.toast-aksi[hidden] { display: none; }
+.toast-aksi button { border: 0; background: transparent; color: #a9b4ff; font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
+.toast-aksi button:hover { text-decoration: underline; }
+@media (max-width: 720px) { .cek-tabs { display: flex; } .cek-tab { flex: 1; justify-content: center; } }
