@@ -149,6 +149,27 @@
     </div>
   </div>
 </div>
+
+<div class="modal" id="modal-koreksi" hidden>
+  <div class="modal-box modal-koreksi" role="dialog" aria-modal="true" aria-labelledby="k-judul">
+    <div class="modal-head">
+      <div>
+        <h3 id="k-judul">Ubah Data</h3>
+        <div class="muted small" id="k-sub"></div>
+      </div>
+      <button class="btn-icon" data-tutup-k aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="k-isi"></div>
+    <div class="modal-foot" id="k-foot" hidden>
+      <span class="muted small" id="k-info"></span>
+      <div class="modal-aksi">
+        <button type="button" class="btn" data-tutup-k>Tutup</button>
+        <button type="button" class="btn-utama btn-utama-auto" id="k-simpan">Simpan</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast-k" hidden></div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/project.js', v=aset_v) }}"></script>
