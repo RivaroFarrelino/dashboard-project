@@ -839,11 +839,20 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .k-tambah input { height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text); width: 100%; min-width: 120px; }
 .k-tambah input.input-nominal { text-align: right; }
 
-.ubah-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
-.kal { padding: 14px 14px 12px; position: sticky; top: 16px; margin-bottom: 0; }
+.ubah-bar { position: relative; z-index: 5; }
+.tgl-pilih { position: relative; display: flex; align-items: center; gap: 6px; }
+.tgl-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.tgl-btn svg { width: 16px; height: 16px; color: var(--muted); }
+.tgl-btn:hover, .tgl-btn[aria-expanded="true"] { border-color: var(--accent); }
+.tgl-btn .tgl-panah { transition: transform .15s; }
+.tgl-btn[aria-expanded="true"] .tgl-panah { transform: rotate(180deg); }
+.ubah-chips { width: 100%; }
+.kal { position: absolute; top: calc(100% + 8px); left: 0; width: 300px; padding: 14px 14px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 16px 40px rgba(20, 24, 40, .16); z-index: 40; animation: kal-muncul .14s ease-out; }
+.kal[hidden] { display: none; }
+@keyframes kal-muncul { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .kal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .kal-head b { font-weight: 600; font-size: 14px; }
-.kal-tombol { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; }
+.kal-tombol { width: 36px; height: 36px; flex-shrink: 0; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; }
 .kal-tombol svg { width: 16px; height: 16px; }
 .kal-tombol:hover { border-color: #c3c7d3; }
 .kal-tombol:disabled { opacity: .35; cursor: default; }
@@ -864,11 +873,7 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .kal-hari:disabled { color: #d5d8e1; cursor: default; }
 .kal-hari:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .kal-ini { width: 100%; justify-content: center; margin-top: 12px; }
-.ubah-isi { min-width: 0; }
-@media (max-width: 1100px) {
-  .ubah-layout { grid-template-columns: 1fr; }
-  .kal { position: static; max-width: 360px; }
-}
+@media (max-width: 720px) { .tgl-pilih { width: 100%; } .tgl-btn { flex: 1; justify-content: center; } .kal { left: 50%; transform: translateX(-50%); } }
 .chip-f .muted { margin-left: 5px; font-variant-numeric: tabular-nums; }
 .ubah-field { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--gray-soft); font-size: 12px; font-weight: 500; }
 .ubah-lama { color: var(--muted); text-decoration: line-through; text-decoration-color: #c3c7d3; }
