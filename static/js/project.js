@@ -605,7 +605,7 @@ function renderSo(rows, h = {}) {
         <td class="num">${angka(k.nilai_tim)}</td>
         <td>${tanggal(k.tanggal_keluar_komisi)}</td>
         <td>${bulan(k.bulan_komisi)}</td>
-        <td class="sep"><button class="btn-sm" data-dokumen="${esc(r.so_no)}">Proforma / Invoice</button></td>
+        <td class="sep"><div class="so-aksi"><button class="btn-sm" data-dokumen="${esc(r.so_no)}">Proforma / Invoice</button><button class="btn-sm" data-koreksi="${esc(r.so_no)}">Ubah Data</button></div></td>
       </tr>`;
   }).join('');
   $('tbl-so').innerHTML = head + `<tbody>${body}</tbody>`;
@@ -836,6 +836,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('tbl-so').addEventListener('click', e => {
     const btn = e.target.closest('[data-dokumen]');
     if (btn) { e.stopPropagation(); bukaDokumen(btn.dataset.dokumen); return; }
+    const kor = e.target.closest('[data-koreksi]');
+    if (kor) { e.stopPropagation(); bukaKoreksi(kor.dataset.koreksi); return; }
     const tr = e.target.closest('tr.so-row');
     if (tr) toggleLines(tr);
   });
@@ -845,7 +847,12 @@ document.addEventListener('DOMContentLoaded', () => {
   $('modal-dokumen').addEventListener('click', e => {
     if (e.target.id === 'modal-dokumen' || e.target.closest('[data-tutup]')) tutupModal();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal-dokumen').hidden) tutupModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('modal-koreksi').hidden) tutupKoreksi();
+    else if (!$('modal-dokumen').hidden) tutupModal();
+  });
+  setupKoreksi();
 
   setupDaftar();
   pulihkanPosisi();
@@ -856,3 +863,183 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   rute();
 });
+
+const FIELD_KOREKSI = [['sales', 'Sales'], ['arsitek', 'Arsitek'], ['kontraktor', 'Kontraktor'], ['pmsm', 'PMSM'], ['kontrak', 'Total Kontrak']];
+const koreksi = { so: null, data: null, ubah: false };
+const tglLokal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+let timerToastK = null;
+function toastK(t) {
+  const el = $('toast-k');
+  el.textContent = t;
+  el.hidden = false;
+  clearTimeout(timerToastK);
+  timerToastK = setTimeout(() => { el.hidden = true; }, 2800);
+}
+
+const bacaNominal = v => {
+  const s = String(v ?? '').trim();
+  if (!/[0-9]/.test(s)) return NaN;
+  const neg = s.startsWith('-');
+  const n = Number(s.replace(/[^0-9,]/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? (neg ? -n : n) : NaN;
+};
+
+async function bukaKoreksi(so) {
+  koreksi.so = so;
+  koreksi.ubah = false;
+  $('k-sub').textContent = `SO ${so}`;
+  $('k-isi').innerHTML = '<div class="loading">Memuat…</div>';
+  $('k-foot').hidden = true;
+  $('modal-koreksi').hidden = false;
+  document.body.style.overflow = 'hidden';
+  await muatKoreksi();
+}
+
+async function muatKoreksi() {
+  try {
+    koreksi.data = await ambilJson(`/api/so/${encodeURIComponent(koreksi.so)}/koreksi`);
+    renderKoreksi();
+  } catch (e) {
+    $('k-isi').innerHTML = `<div class="alert">${esc(e.message)}</div>`;
+  }
+}
+
+function renderKoreksi() {
+  const d = koreksi.data;
+  $('k-sub').textContent = [`SO ${d.so.so_no}`, d.so.project_code, d.so.customer].filter(Boolean).join(' · ');
+  const dl = f => `<datalist id="dl-${f}">${(d.opsi[f] || []).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+  const field = ([f, label]) => {
+    const nilai = d.nilai[f];
+    const bc = d.bc[f];
+    const beda = f === 'kontrak' ? Number(nilai || 0) !== Number(bc || 0) : (nilai || '') !== (bc || '');
+    const isi = f === 'kontrak'
+      ? `<input id="k-${f}" class="input-nominal-lebar" inputmode="numeric" value="${fmtAngka.format(Number(nilai || 0))}">`
+      : `<input id="k-${f}" list="dl-${f}" autocomplete="off" maxlength="20" value="${esc(nilai || '')}">${dl(f)}`;
+    return `<label class="field k-field${beda ? ' k-beda' : ''}">
+      <span class="field-label">${label}${beda ? '<span class="badge b-blue">Koreksi</span>' : ''}</span>
+      <span class="field-input">${isi}</span>
+      <span class="k-bc">BC: ${f === 'kontrak' ? angka(bc) : teks(bc)}${beda ? ` · <button type="button" class="km-link" data-pulih="${f}">Pakai BC</button>` : ''}</span>
+    </label>`;
+  };
+  const totalKoreksi = d.bayar.reduce((a, b) => a + Number(b.amount || 0), 0);
+  $('k-isi').innerHTML = `
+    <div class="pf-form">${FIELD_KOREKSI.map(field).join('')}</div>
+    <div class="detail-title pf-sub-judul">Koreksi Cash In <span class="muted small">· Cash in saat ini ${angka(d.cash_in)}${totalKoreksi ? ` · koreksi ${angka(totalKoreksi)}` : ''}</span></div>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Tanggal</th><th class="num">Nominal</th><th>Catatan</th><th>Oleh</th><th></th></tr></thead>
+      <tbody>
+        ${d.bayar.map(b => `<tr>
+          <td>${tanggal(b.tanggal)}</td><td class="num">${angka(b.amount)}</td><td class="wrap">${teks(b.catatan)}</td>
+          <td>${teks(b.dibuat_oleh)}</td>
+          <td class="num"><button type="button" class="btn-icon" data-hapus-bayar="${b.id}" aria-label="Hapus"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button></td>
+        </tr>`).join('')}
+        <tr class="k-tambah">
+          <td><input type="date" id="kb-tgl" value="${tglLokal()}"></td>
+          <td class="num"><input id="kb-nominal" class="input-nominal" inputmode="numeric" placeholder="0"></td>
+          <td><input id="kb-catatan" maxlength="200" placeholder="Catatan"></td>
+          <td colspan="2" class="num"><button type="button" class="btn-sm" id="kb-tambah">Tambah</button></td>
+        </tr>
+      </tbody>
+    </table></div>`;
+  $('k-foot').hidden = false;
+  $('k-info').textContent = d.diubah ? `Koreksi terakhir · ${d.diubah.oleh || ''}` : '';
+}
+
+function bacaFormKoreksi() {
+  const d = koreksi.data;
+  const ubah = {};
+  for (const [f] of FIELD_KOREKSI) {
+    const el = $(`k-${f}`);
+    if (!el) continue;
+    if (f === 'kontrak') {
+      const n = bacaNominal(el.value);
+      if (!Number.isFinite(n) || n < 0) throw new Error('Total kontrak tidak valid.');
+      if (Math.round(n) !== Math.round(Number(d.nilai.kontrak || 0))) ubah.kontrak = n;
+    } else {
+      const v = el.value.trim().toUpperCase();
+      if (v !== (d.nilai[f] || '')) ubah[f] = v;
+    }
+  }
+  return ubah;
+}
+
+async function simpanKoreksi() {
+  let ubah;
+  try { ubah = bacaFormKoreksi(); } catch (e) { toastK(e.message); return; }
+  if (!Object.keys(ubah).length) { toastK('Tidak ada perubahan.'); return; }
+  const b = $('k-simpan');
+  b.disabled = true;
+  b.textContent = 'Menyimpan…';
+  try {
+    await kirimJson(`/api/so/${encodeURIComponent(koreksi.so)}/koreksi`, ubah);
+    koreksi.ubah = true;
+    toastK('Tersimpan');
+    await muatKoreksi();
+  } catch (e) {
+    toastK(e.message);
+  } finally {
+    b.disabled = false;
+    b.textContent = 'Simpan';
+  }
+}
+
+async function tambahBayar() {
+  const n = bacaNominal($('kb-nominal').value);
+  if (!Number.isFinite(n) || n === 0) { toastK('Nominal tidak valid.'); return; }
+  const b = $('kb-tambah');
+  b.disabled = true;
+  try {
+    await kirimJson(`/api/so/${encodeURIComponent(koreksi.so)}/koreksi-bayar`, { tanggal: $('kb-tgl').value, amount: n, catatan: $('kb-catatan').value.trim() });
+    koreksi.ubah = true;
+    toastK('Koreksi cash in ditambah · terhitung di sync berikutnya');
+    await muatKoreksi();
+  } catch (e) {
+    toastK(e.message);
+    b.disabled = false;
+  }
+}
+
+async function hapusBayar(id) {
+  if (!confirm('Hapus koreksi cash in ini?')) return;
+  try {
+    await kirimJson(`/api/so/${encodeURIComponent(koreksi.so)}/koreksi-bayar/${id}/hapus`, {});
+    koreksi.ubah = true;
+    toastK('Koreksi dihapus');
+    await muatKoreksi();
+  } catch (e) {
+    toastK(e.message);
+  }
+}
+
+function tutupKoreksi() {
+  $('modal-koreksi').hidden = true;
+  document.body.style.overflow = '';
+  if (koreksi.ubah && state.kode) muatProject(state.kode);
+  koreksi.ubah = false;
+}
+
+function setupKoreksi() {
+  const m = $('modal-koreksi');
+  m.addEventListener('click', e => {
+    if (e.target === m || e.target.closest('[data-tutup-k]')) { tutupKoreksi(); return; }
+    const p = e.target.closest('[data-pulih]');
+    if (p) {
+      e.preventDefault();
+      const f = p.dataset.pulih;
+      const bc = koreksi.data.bc[f];
+      $(`k-${f}`).value = f === 'kontrak' ? fmtAngka.format(Number(bc || 0)) : (bc || '');
+      return;
+    }
+    const h = e.target.closest('[data-hapus-bayar]');
+    if (h) { hapusBayar(h.dataset.hapusBayar); return; }
+    if (e.target.id === 'kb-tambah') tambahBayar();
+  });
+  m.addEventListener('focusout', e => {
+    if (e.target.id === 'k-kontrak' || e.target.id === 'kb-nominal') {
+      const n = bacaNominal(e.target.value);
+      if (Number.isFinite(n)) e.target.value = fmtAngka.format(n);
+    }
+  });
+  $('k-simpan').addEventListener('click', simpanKoreksi);
+}
