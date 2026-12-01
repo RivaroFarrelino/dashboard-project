@@ -1,8 +1,8 @@
 const $ = id => document.getElementById(id);
 const KAT = {
-  sales: { judul: 'Project dengan sales tidak tunggal', kolom: 'Sales' },
-  arsitek: { judul: 'Project dengan arsitek kosong', kolom: 'Arsitek' },
-  kontraktor: { judul: 'Project dengan kontraktor kosong', kolom: 'Kontraktor' }
+  sales: { kolom: 'Sales' },
+  arsitek: { kolom: 'Arsitek' },
+  kontraktor: { kolom: 'Kontraktor' }
 };
 const state = { kat: 'sales', halaman: 1, data: null, urut: 0, buka: new Set(), jumlah: {} };
 
@@ -34,9 +34,9 @@ function masalah(r) {
   if (state.kat === 'sales') {
     return r.n_isi > 1
       ? `<span class="badge b-amber">${r.n_isi} sales</span>`
-      : '<span class="badge b-red">Tanpa sales</span>';
+      : '<span class="badge b-red">Kosong</span>';
   }
-  return `<span class="badge b-red">${r.n_kosong} dari ${r.n_so} SO kosong</span>`;
+  return `<span class="badge b-red">${r.n_kosong}/${r.n_so} kosong</span>`;
 }
 
 function salesPerSo(r) {
@@ -86,21 +86,19 @@ function barisUtama(r) {
 function render() {
   const { rows, total, halaman, ukuran } = state.data;
   const awal = total ? (halaman - 1) * ukuran + 1 : 0;
-  $('judul-tabel').textContent = KAT[state.kat].judul;
-  $('info-total').textContent = total ? `${fmtAngka.format(total)} project` : '';
   $('info-halaman').textContent = total ? `${fmtAngka.format(awal)}–${fmtAngka.format(awal + rows.length - 1)} dari ${fmtAngka.format(total)}` : '';
   $('btn-prev').disabled = halaman <= 1;
   $('btn-next').disabled = halaman * ukuran >= total;
   if (!rows.length) {
     $('tbl-cek').innerHTML = `<tbody><tr><td class="cek-kosong">
       <span class="cek-kosong-ikon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
-      ${$('f-cari').value.trim() ? 'Tidak ada yang cocok.' : 'Semua data sudah beres.'}</td></tr></tbody>`;
+      ${$('f-cari').value.trim() ? 'Tidak ditemukan' : 'Semua beres'}</td></tr></tbody>`;
     return;
   }
   $('tbl-cek').innerHTML = `
     <thead><tr>
-      <th>Kode Project</th><th>Nama Project</th><th>Customer</th><th class="num">SO</th><th>Masalah</th>
-      <th>${KAT[state.kat].kolom}</th><th>Order Terakhir</th><th></th>
+      <th>Kode Project</th><th>Nama Project</th><th>Customer</th><th class="num">SO</th><th>Isu</th>
+      <th>${KAT[state.kat].kolom}</th><th>SO Terakhir</th><th></th>
     </tr></thead>
     <tbody>${rows.map(barisUtama).join('')}</tbody>`;
 }
@@ -126,7 +124,7 @@ async function muat() {
   const no = ++state.urut;
   const p = new URLSearchParams({ kategori: state.kat, q: $('f-cari').value.trim(), halaman: state.halaman });
   tampilPesan('');
-  $('tbl-cek').innerHTML = '<tbody><tr><td class="loading">Memuat data…</td></tr></tbody>';
+  $('tbl-cek').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
   try {
     const data = await ambilJson(`/api/data-bermasalah?${p}`);
     if (no !== state.urut) return;
@@ -193,12 +191,12 @@ async function konfirmasi(kode, tombol) {
         await kirimJson('/api/data-bermasalah/batal', { id: hasil.id });
         ubahJumlah(kat, 1);
         if (kat === state.kat) muat();
-        toast(`Konfirmasi ${kode} dibatalkan.`);
+        toast(`${kode} dibatalkan`);
       } catch (e) {
         toast(e.message);
       }
     } : null;
-    toast(hasil.pesan || `${kode} dikonfirmasi.`, batal);
+    toast(hasil.pesan || `${kode} dikonfirmasi`, batal);
   } catch (e) {
     toast(e.message);
     tombol.disabled = false;
