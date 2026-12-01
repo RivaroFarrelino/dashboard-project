@@ -50,7 +50,8 @@ function renderField(jumlah) {
 async function muat() {
   const no = ++state.urut;
   const p = new URLSearchParams({ tanggal: state.tanggal, field: state.field, q: $('f-cari').value.trim(), halaman: state.halaman });
-  $('judul-hari').textContent = fmtPanjang.format(keTanggal(state.tanggal));
+  $('tgl-teks').textContent = fmtPanjang.format(keTanggal(state.tanggal));
+  $('hari-maju').disabled = state.tanggal >= hariIni();
   tampilPesan('');
   $('tbl-ubah').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
   try {
@@ -113,6 +114,18 @@ function pilihTanggal(tgl) {
   muat();
 }
 
+function bukaKal() {
+  if (bulanDari(state.tanggal) !== state.bulan) { state.bulan = bulanDari(state.tanggal); muatKalender(); }
+  $('kal').hidden = false;
+  $('tgl-btn').setAttribute('aria-expanded', 'true');
+}
+
+function tutupKal() {
+  if ($('kal').hidden) return;
+  $('kal').hidden = true;
+  $('tgl-btn').setAttribute('aria-expanded', 'false');
+}
+
 function geser(n) {
   const b = geserBulan(state.bulan, n);
   if (b > bulanDari(hariIni())) return;
@@ -126,10 +139,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     state.tanggal = awal;
     state.bulan = bulanDari(awal);
   }
-  $('kal-grid').addEventListener('click', e => { const b = e.target.closest('[data-tgl]'); if (b && !b.disabled) pilihTanggal(b.dataset.tgl); });
+  $('kal-grid').addEventListener('click', e => { const b = e.target.closest('[data-tgl]'); if (b && !b.disabled) { pilihTanggal(b.dataset.tgl); tutupKal(); } });
+  $('tgl-btn').addEventListener('click', () => ($('kal').hidden ? bukaKal() : tutupKal()));
+  $('hari-mundur').addEventListener('click', () => { const d = keTanggal(state.tanggal); d.setDate(d.getDate() - 1); pilihTanggal(iso(d)); });
+  $('hari-maju').addEventListener('click', () => { const d = keTanggal(state.tanggal); d.setDate(d.getDate() + 1); if (iso(d) <= hariIni()) pilihTanggal(iso(d)); });
+  document.addEventListener('click', e => { if (!$('tgl-pilih').contains(e.target)) tutupKal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') tutupKal(); });
   $('kal-mundur').addEventListener('click', () => geser(-1));
   $('kal-maju').addEventListener('click', () => geser(1));
-  $('kal-hari-ini').addEventListener('click', () => pilihTanggal(hariIni()));
+  $('kal-hari-ini').addEventListener('click', () => { pilihTanggal(hariIni()); tutupKal(); });
   $('f-field').addEventListener('click', e => { const b = e.target.closest('[data-field]'); if (b) { state.field = b.dataset.field; state.halaman = 1; muat(); } });
   let t = null;
   $('f-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.halaman = 1; muat(); }, 350); });
