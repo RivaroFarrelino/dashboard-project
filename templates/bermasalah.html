@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Data Bermasalah</h1>
+    <p class="muted">Konfirmasi data per kode project</p>
+  </div>
+</header>
+
+<section id="pesan" class="alert" hidden></section>
+
+<div class="cek-tabs" role="tablist" aria-label="Kategori">
+  <button type="button" class="cek-tab" role="tab" data-kat="sales">Sales<span class="cek-jml" data-jml="sales">–</span></button>
+  <button type="button" class="cek-tab" role="tab" data-kat="arsitek">Arsitek<span class="cek-jml" data-jml="arsitek">–</span></button>
+  <button type="button" class="cek-tab" role="tab" data-kat="kontraktor">Kontraktor<span class="cek-jml" data-jml="kontraktor">–</span></button>
+</div>
+
+<div class="filter-bar card">
+  <div class="search search-sm">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="f-cari" type="search" placeholder="Cari kode project, nama project, customer">
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h3 id="judul-tabel">Project</h3>
+    <span class="muted small" id="info-total"></span>
+  </div>
+  <div class="table-wrap">
+    <table class="tbl tbl-cek" id="tbl-cek"></table>
+  </div>
+  <div class="pager">
+    <span class="muted small" id="info-halaman"></span>
+    <div class="toolbar">
+      <button class="btn-sm" id="btn-prev">‹ Sebelumnya</button>
+      <button class="btn-sm" id="btn-next">Berikutnya ›</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast toast-aksi" id="toast" hidden><span id="toast-teks"></span><button type="button" id="toast-batal" hidden>Batalkan</button></div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/bermasalah.js', v=aset_v) }}"></script>
+{% endblock %}
