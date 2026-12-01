@@ -153,3 +153,23 @@ function kirimJson(url, body) {
     }
   });
 })();
+
+const LABEL_FIELD = {
+  sales: 'Sales', arsitek: 'Arsitek', kontraktor: 'Kontraktor', pmsm: 'PMSM', kontrak: 'Kontrak',
+  cash_in: 'Cash In', project: 'Project', customer: 'Customer', status: 'Status SO', top: 'TOP',
+  so_baru: 'SO Baru', so_dihapus: 'SO Dihapus', komisi_individu: 'Komisi Sales', komisi_tim: 'Komisi Tim'
+};
+
+const nilaiField = (field, v) => {
+  if (!ada(v)) return `<span class="muted">${STRIP}</span>`;
+  if (field === 'kontrak') return angka(v);
+  if (field === 'cash_in') {
+    const m = String(v).match(/^(-?[0-9.]+) \((\d{4}-\d{2}-\d{2})\)$/);
+    if (m) return `${angka(m[1])} <span class="muted small">${tanggal(m[2])}</span>`;
+  }
+  return esc(v);
+};
+
+const sumberField = r => (r.sumber === 'BC'
+  ? '<span class="badge b-gray">BC</span>'
+  : `<span class="badge b-blue">${esc(r.oleh || 'Koreksi')}</span>`);
