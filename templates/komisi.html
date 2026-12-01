@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-head km-head">
+  <h1>Komisi</h1>
+  <div class="km-closing" id="km-closing" hidden>
+    <span class="muted small" id="km-closing-info"></span>
+    <button type="button" class="btn-utama btn-utama-auto" id="btn-closing"></button>
+  </div>
+</header>
+
+<section id="pesan" class="alert" hidden></section>
+
+<div class="cek-tabs" role="tablist" aria-label="Tampilan">
+  <button type="button" class="cek-tab aktif" role="tab" data-tab="summary">Summary</button>
+  <button type="button" class="cek-tab" role="tab" data-tab="payment">Payment</button>
+</div>
+
+<div data-panel="summary">
+  <div class="filter-bar card">
+    <div class="search search-sm">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="s-cari" type="search" placeholder="Cari SO, project, customer, sales">
+    </div>
+    <select class="km-select" id="s-periode"><option value="">Semua periode</option></select>
+    <div class="segmen" id="s-status">
+      <button type="button" class="aktif" data-v="">Semua</button>
+      <button type="button" data-v="0">Belum</button>
+      <button type="button" data-v="1">Sudah</button>
+    </div>
+    <div class="segmen" id="s-jenis">
+      <button type="button" class="aktif" data-v="">Semua</button>
+      <button type="button" data-v="INDIVIDU">Sales</button>
+      <button type="button" data-v="TIM">Tim</button>
+    </div>
+  </div>
+  <div class="kpi-grid kpi-3">
+    <div class="card kpi"><div class="kpi-label">Total Komisi</div><div class="kpi-value" id="s-k-total">–</div></div>
+    <div class="card kpi"><div class="kpi-label">Sudah Dibayar</div><div class="kpi-value" id="s-k-sudah">–</div></div>
+    <div class="card kpi"><div class="kpi-label">Belum Dibayar</div><div class="kpi-value" id="s-k-belum">–</div></div>
+  </div>
+  <div class="card">
+    <div class="table-wrap"><table class="tbl" id="tbl-summary"></table></div>
+    <div class="pager">
+      <span class="muted small" id="s-info"></span>
+      <div class="toolbar">
+        <button class="btn-sm" id="s-prev">‹ Sebelumnya</button>
+        <button class="btn-sm" id="s-next">Berikutnya ›</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div data-panel="payment" hidden>
+  <div class="filter-bar card km-bar">
+    <div class="km-bulan">
+      <button type="button" class="btn-icon" id="p-mundur" aria-label="Bulan sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <input type="month" id="p-bulan">
+      <button type="button" class="btn-icon" id="p-maju" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <span id="p-kunci"></span>
+    </div>
+    <button type="button" class="btn" id="p-ubah-sales">
+      <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>Perubahan Sales
+    </button>
+  </div>
+  <div class="kpi-grid kpi-3">
+    <div class="card kpi"><div class="kpi-label">Total Komisi</div><div class="kpi-value" id="p-k-total">–</div></div>
+    <div class="card kpi"><div class="kpi-label">Sudah Dibayar</div><div class="kpi-value" id="p-k-sudah">–</div></div>
+    <div class="card kpi"><div class="kpi-label">Penerima</div><div class="kpi-value" id="p-k-orang">–</div></div>
+  </div>
+  <div class="card">
+    <div class="table-wrap"><table class="tbl tbl-klik" id="tbl-payment"></table></div>
+  </div>
+</div>
+
+<div class="modal" id="m-sales" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="m-sales-judul">
+    <div class="modal-head">
+      <div>
+        <h3 id="m-sales-judul">Sales</h3>
+        <div class="muted small" id="m-sales-sub"></div>
+      </div>
+      <button class="btn-icon" data-tutup aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="m-sales-isi"></div>
+    <div class="modal-foot" id="m-sales-foot" hidden>
+      <span class="muted small" id="m-sales-pilih"></span>
+      <div class="modal-aksi">
+        <button type="button" class="btn" id="m-belum">Tandai belum</button>
+        <button type="button" class="btn-utama btn-utama-auto" id="m-sudah">Tandai dibayar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="m-ubah" hidden>
+  <div class="modal-box modal-tagih" role="dialog" aria-modal="true" aria-labelledby="m-ubah-judul">
+    <div class="modal-head">
+      <div>
+        <h3 id="m-ubah-judul">Perubahan Sales</h3>
+        <div class="muted small" id="m-ubah-sub"></div>
+      </div>
+      <button class="btn-icon" data-tutup aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="m-ubah-isi"></div>
+  </div>
+</div>
+
+<div class="modal" id="m-closing" hidden>
+  <div class="modal-box modal-kecil" role="dialog" aria-modal="true" aria-labelledby="m-closing-judul">
+    <div class="modal-head">
+      <h3 id="m-closing-judul">Closing</h3>
+      <button class="btn-icon" data-tutup aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="m-closing-isi"></div>
+    <div class="modal-foot">
+      <span></span>
+      <div class="modal-aksi">
+        <button type="button" class="btn" data-tutup>Batal</button>
+        <button type="button" class="btn-utama btn-utama-auto" id="m-closing-ok">Closing</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast toast-aksi" id="toast" hidden><span id="toast-teks"></span><button type="button" id="toast-batal" hidden>Batal</button></div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/komisi.js', v=aset_v) }}"></script>
+{% endblock %}
