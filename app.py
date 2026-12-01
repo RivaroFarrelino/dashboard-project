@@ -1373,13 +1373,13 @@ def api_bermasalah_konfirmasi():
     kode = str(data.get("project_code", "")).strip()[:20]
     sidik = str(data.get("sidik", "")).strip().lower()
     if kategori not in CEK_KATEGORI or not kode or not re.fullmatch(r"[0-9a-f]{32}", sidik):
-        return jsonify(pesan="Data konfirmasi tidak valid."), 400
+        return jsonify(pesan="Data tidak valid."), 400
     _siapkan_concat()
     row = db.query_one(_sql_cek(kategori, True), (merk(), kode, merk(), kategori))
     if not row:
-        return jsonify(ok=True, pesan=f"{kode} sudah tidak bermasalah.")
+        return jsonify(ok=True, pesan=f"{kode} sudah beres")
     if row["sidik"] != sidik:
-        return jsonify(pesan=f"Data {kode} baru berubah. Daftar dimuat ulang."), 409
+        return jsonify(pesan=f"Data {kode} berubah, dimuat ulang"), 409
     isi = (row.get("nilai") if kategori == "sales" else row.get("so_kosong")) or ""
     oleh = g.user["username"]
     db.query(
@@ -1408,7 +1408,7 @@ def api_bermasalah_batal():
         (cid, merk(), oleh),
     )
     if not row:
-        return jsonify(pesan="Konfirmasi tidak bisa dibatalkan."), 400
+        return jsonify(pesan="Tidak bisa dibatalkan"), 400
     db.query("DELETE FROM app_cek_data WHERE id = %s", (cid,))
     log.info("Konfirmasi data bermasalah %s %s dibatalkan oleh %s", row["kategori"], row["project_code"], oleh)
     return jsonify(ok=True)
