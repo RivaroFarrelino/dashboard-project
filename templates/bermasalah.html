@@ -1,10 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="page-head">
-  <div>
-    <h1>Data Bermasalah</h1>
-    <p class="muted">Konfirmasi data per kode project</p>
-  </div>
+  <h1>Data Bermasalah</h1>
 </header>
 
 <section id="pesan" class="alert" hidden></section>
@@ -18,15 +15,11 @@
 <div class="filter-bar card">
   <div class="search search-sm">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input id="f-cari" type="search" placeholder="Cari kode project, nama project, customer">
+    <input id="f-cari" type="search" placeholder="Cari project atau customer">
   </div>
 </div>
 
 <div class="card">
-  <div class="card-head">
-    <h3 id="judul-tabel">Project</h3>
-    <span class="muted small" id="info-total"></span>
-  </div>
   <div class="table-wrap">
     <table class="tbl tbl-cek" id="tbl-cek"></table>
   </div>
@@ -39,7 +32,7 @@
   </div>
 </div>
 
-<div class="toast toast-aksi" id="toast" hidden><span id="toast-teks"></span><button type="button" id="toast-batal" hidden>Batalkan</button></div>
+<div class="toast toast-aksi" id="toast" hidden><span id="toast-teks"></span><button type="button" id="toast-batal" hidden>Batal</button></div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/bermasalah.js', v=aset_v) }}"></script>
