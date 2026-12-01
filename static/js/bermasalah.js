@@ -21,7 +21,7 @@ function toast(t, batal) {
   timerToast = setTimeout(() => { $('toast').hidden = true; }, batal ? 6000 : 2600);
 }
 
-const kosong = '<span class="cek-nihil">Kosong</span>';
+const kosong = '<span class="badge b-red">Kosong</span>';
 const nilaiAtauKosong = v => (ada(v) ? esc(v) : kosong);
 const daftarChip = arr => (arr.length ? arr.map(v => `<span class="cek-chip">${esc(v)}</span>`).join('') : kosong);
 const ringkasCustomer = arr => {
@@ -33,11 +33,10 @@ const ringkasCustomer = arr => {
 function masalah(r) {
   if (state.kat === 'sales') {
     return r.n_isi > 1
-      ? `<span class="isu"><span class="isu-dot"></span>${r.n_isi} sales</span>`
-      : '<span class="isu"><span class="isu-dot nihil"></span>Belum ada</span>';
+      ? `<span class="badge b-amber">${r.n_isi} sales</span>`
+      : '<span class="badge b-red">Kosong</span>';
   }
-  const pct = Math.round((r.n_kosong / Math.max(1, r.n_so)) * 100);
-  return `<span class="isu"><span class="isu-meter"><i style="width:${pct}%"></i></span>${fmtAngka.format(r.n_kosong)}<small>/ ${fmtAngka.format(r.n_so)} SO</small></span>`;
+  return `<span class="badge b-red">${r.n_kosong}/${r.n_so} kosong</span>`;
 }
 
 function salesPerSo(r) {
