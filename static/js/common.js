@@ -157,7 +157,7 @@ function kirimJson(url, body) {
 const LABEL_FIELD = {
   sales: 'Sales', arsitek: 'Arsitek', kontraktor: 'Kontraktor', pmsm: 'PMSM', kontrak: 'Kontrak',
   cash_in: 'Cash In', project: 'Project', customer: 'Customer', top: 'TOP',
-  so_baru: 'SO Baru', so_dihapus: 'SO Dihapus'
+  so_dihapus: 'SO Dihapus'
 };
 
 const nilaiField = (field, v) => {
