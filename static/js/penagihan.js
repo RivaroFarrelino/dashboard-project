@@ -241,6 +241,8 @@ function kelompok(rows) {
 
 const tglMaks = (rows, k) => rows.reduce((m, r) => (r[k] && (!m || r[k] > m) ? r[k] : m), null);
 
+const picTagih = rows => esc([...new Set(rows.filter(r => r.is_ticked && r.updated_by).map(r => r.updated_by))].join(', '));
+
 function ringkasGrup(rows) {
   const tagih = rows.filter(dianggapTagih);
   return {
@@ -280,7 +282,7 @@ function renderTabel() {
   const head = `
     <div class="fg-head">
       <label class="cek-area"><input type="checkbox" id="pilih-semua" aria-label="Pilih semua"></label>
-      <div>FPPP</div><div>SO</div><div>Customer</div><div>Proforma</div><div class="num">Item</div><div class="num">Nilai</div><div class="num">Ditagih</div>
+      <div>FPPP</div><div>SO</div><div>Customer</div><div>Proforma</div><div class="num">Item</div><div class="num">Nilai</div><div class="fg-pic">PIC Tagih</div><div class="num">Ditagih</div>
     </div>`;
   const body = grup.map(f => {
     const rf = ringkasGrup(f.rows);
@@ -314,13 +316,14 @@ function renderTabel() {
             ${sel('small', (() => { const n = o.rows.filter(r => !sudahOutput(r)).length; return n ? `<span class="belum-out">${n === o.rows.length ? 'Belum output' : `${n} belum output`}</span>` : ''; })())}
             ${sel('num', `${ro.n} item`)}
             ${sel('num', angka(ro.nilai))}
+            ${sel('fg-pic small', picTagih(o.rows))}
             ${sel('num fg-tagih', statusTagih(ro))}
           </div>
           <div class="fg-op-isi" ${bukaOp ? '' : 'hidden'}>
             <table class="tbl fg-item">
               <thead><tr>
                 <th class="cek"></th><th>Kode Unit</th><th>Item No</th><th>Nama Item</th><th class="num">Qty</th><th class="num">Nilai</th>
-                <th>Tanggal Output</th><th>Tanggal Tarik</th><th>Prod Order No</th><th class="num">Nominal Tagih</th><th>Ditandai oleh</th>
+                <th>Tanggal Output</th><th>Tanggal Tarik</th><th>Prod Order No</th><th class="num">Nominal Tagih</th><th>PIC Tagih</th>
               </tr></thead>
               <tbody>${items}</tbody>
             </table>
@@ -339,6 +342,7 @@ function renderTabel() {
           ${sel('', daftarPi(info.proforma))}
           ${sel('num', `${rf.n} item<div class="small muted">${f.ops.length} opening</div>`)}
           ${sel('num', angka(rf.nilai))}
+          ${sel('fg-pic small', picTagih(f.rows))}
           ${sel('num fg-tagih', statusTagih(rf))}
         </div>
         <div class="fg-so-isi" ${bukaFp ? '' : 'hidden'}>${ops}</div>
