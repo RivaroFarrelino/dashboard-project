@@ -555,6 +555,7 @@ FPPP_NO = (
     + f"), '/', SUBSTRING({FPPP_KODE}, 4, 2), '/20', SUBSTRING({FPPP_KODE}, 2, 2)), {FPPP_KODE})"
 )
 UKURAN_HALAMAN_SO = 25
+UKURAN_HALAMAN_FPPP = 30
 FG_COND = (
     "l.brand = %s AND l.type = 'Item' AND l.item_no NOT LIKE 'SO-%%' "
     "AND COALESCE(l.parent_item_no, l.item_no) = l.item_no AND l.line_amount <> 0"
@@ -633,7 +634,7 @@ def api_penagihan():
     filter_status = FILTER_STATUS.get(status, FILTER_STATUS["belum"])
     if request.args.get("hitung") == "1":
         n = db.query_one(
-            "SELECT COUNT(DISTINCT l.document_no) AS n " + FROM_PENAGIHAN + where + filter_status, params,
+            "SELECT COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS n " + FROM_PENAGIHAN + where + filter_status, params,
         )["n"]
         return jsonify(total=n)
     try:
@@ -648,14 +649,15 @@ def api_penagihan():
         + FROM_PENAGIHAN + where + FILTER_STATUS["semua"],
         params,
     )
-    so_page = db.query(
-        "SELECT l.document_no AS so_no, MAX(f.tgl) AS tgl, COUNT(*) OVER () AS total "
+    fp_page = db.query(
+        "SELECT l.document_no AS so_no, " + FPPP_KODE + " AS fk, MAX(f.tgl) AS tgl, COUNT(*) OVER () AS total "
         + FROM_PENAGIHAN + where + filter_status
-        + "GROUP BY l.document_no ORDER BY tgl DESC, so_no DESC LIMIT %s OFFSET %s",
-        params + [UKURAN_HALAMAN_SO, (halaman - 1) * UKURAN_HALAMAN_SO],
+        + "GROUP BY l.document_no, fk ORDER BY tgl DESC, so_no DESC, fk LIMIT %s OFFSET %s",
+        params + [UKURAN_HALAMAN_FPPP, (halaman - 1) * UKURAN_HALAMAN_FPPP],
     )
-    total = so_page[0]["total"] if so_page else 0
-    so_list = [r["so_no"] for r in so_page]
+    total = fp_page[0]["total"] if fp_page else 0
+    so_list = list(dict.fromkeys(r["so_no"] for r in fp_page))
+    pasangan = [(r["so_no"], r["fk"]) for r in fp_page]
     rows = []
     if so_list:
         rows = db.query(
@@ -667,16 +669,16 @@ def api_penagihan():
             "COALESCE(t.is_ticked, 0) AS is_ticked, t.nilai_tagih, t.updated_by, "
             "DATE_FORMAT(t.updated_at, '%%Y-%%m-%%d %%H:%%i') AS updated_at "
             + FROM_PENAGIHAN + where + filter_status
-            + "AND l.document_no IN (" + ", ".join(["%s"] * len(so_list)) + ") "
+            + "AND (l.document_no, " + FPPP_KODE + ") IN (" + ", ".join(["(%s, %s)"] * len(pasangan)) + ") "
             "ORDER BY l.document_no, COALESCE(i.kode_opening, 'zzz'), i.kode_unit, l.line_no",
-            params + so_list,
+            params + [v for x in pasangan for v in x],
         )
     proforma = _proforma_so(so_list)
-    urutan = {so: i for i, so in enumerate(so_list)}
-    rows.sort(key=lambda r: urutan.get(r["so_no"], 0))
+    urutan = {x: i for i, x in enumerate(pasangan)}
+    rows.sort(key=lambda r: urutan.get((r["so_no"], r["fppp_kode"]), 0))
     for r in rows:
         r["proforma"] = proforma.get(r["so_no"], [])
-    return jsonify(ringkas=ringkas, total=total, halaman=halaman, ukuran=UKURAN_HALAMAN_SO, rows=rows)
+    return jsonify(ringkas=ringkas, total=total, halaman=halaman, ukuran=UKURAN_HALAMAN_FPPP, rows=rows)
 
 
 SQL_FP3 = (
@@ -749,7 +751,7 @@ def _usul_proforma(so_list, baris_dipilih):
     tanda = ", ".join(["%s"] * len(so_list))
     info = {r["so_no"]: r for r in db.query(
         "SELECT no AS so_no, sell_to_customer_no AS customer_no, external_document_no AS quo, project_code, "
-        "dim3_code, dim4_code, sales_dim5, pmsm_dim6, arsitek_dim7, kontraktor_dim8 "
+        "dim3_code, dim4_code, sales_dim5, pmsm_dim6, arsitek_dim7, kontraktor_dim8, payment_terms_code AS top "
         "FROM bc_sales_header WHERE no IN (" + tanda + ")",
         so_list,
     )}
@@ -776,13 +778,26 @@ def _usul_proforma(so_list, baris_dipilih):
         i = info.get(so_no) or {}
         ke = jml_pl.get(so_no, 0) + 1
         dasar = (i.get("quo") or so_no).strip()
-        hasil[so_no] = {
-            **i,
-            "ke": ke,
-            "ext_doc": f"{dasar}-PL.{ke}"[:50],
-            "tipe": "Final" if sisa_fg.get(so_no, 0) - dipilih.get(so_no, 0) <= 0 else "Phase",
-        }
+        tipe = "Final" if sisa_fg.get(so_no, 0) - dipilih.get(so_no, 0) <= 0 else "Phase"
+        hasil[so_no] = {**i, "ke": ke, "dasar": dasar, "tipe": tipe, "ext_doc": _ext_doc_pi(dasar, ke, tipe)}
     return hasil
+
+
+BULAN_ID = ["JANUARI", "FEBRUARI", "MARET", "APRIL", "MEI", "JUNI", "JULI", "AGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"]
+
+
+def _ext_doc_pi(dasar, ke, tipe):
+    akhir = "-PL" if tipe == "Final" and ke == 1 else f"-PL.{ke}"
+    return f"{dasar[:35 - len(akhir)]}{akhir}"
+
+
+def _work_desc_pi(ke, tipe, top, jatuh, sudah_kirim):
+    judul = "PELUNASAN" if tipe == "Final" and ke == 1 else f"PELUNASAN KE {ke}"
+    if "BD" in str(top or "").upper() and not sudah_kirim:
+        batas = "SEBELUM BARANG DISERAHTERIMAKAN"
+    else:
+        batas = f"{jatuh.day} {BULAN_ID[jatuh.month - 1]} {jatuh.year}"
+    return f"{judul}\nDUE DATE : {batas}"
 
 
 def _panggil_n8n(isi):
@@ -820,10 +835,19 @@ def _panggil_n8n(isi):
     return data
 
 
-def _buat_proforma(so_no, usul, amount, tipe, batch, oleh):
+def _buat_proforma(so_no, usul, amount, tipe, batch, oleh, line_no=()):
     posting = date.today()
     jatuh = posting + timedelta(days=PI_JATUH_TEMPO)
-    work = f"PELUNASAN KE {usul['ke']}"
+    sudah_kirim = False
+    if line_no:
+        r = db.query_one(
+            "SELECT MIN(quantity_shipped >= quantity) AS ok FROM bc_sales_line WHERE document_no = %s AND line_no IN ("
+            + ", ".join(["%s"] * len(line_no)) + ")",
+            [so_no] + list(line_no),
+        ) or {}
+        sudah_kirim = bool(r.get("ok"))
+    usul = {**usul, "ext_doc": _ext_doc_pi(usul["dasar"], usul["ke"], tipe)}
+    work = _work_desc_pi(usul["ke"], tipe, usul.get("top"), jatuh, sudah_kirim)
     key = f"{batch}|{so_no}"
     db.query(
         "INSERT INTO app_proforma (batch, so_no, proforma_type, ext_doc, work_desc, posting_date, due_date, amount, status, created_by) "
@@ -836,12 +860,12 @@ def _buat_proforma(so_no, usul, amount, tipe, batch, oleh):
         "kunci": key,
         "brand": merk(),
         "series": merk_cfg()["pi_series"],
+        "lanjut": {"External_Document_No": usul["ext_doc"], "WorkDescription": work},
         "header": {
             "Sell_to_Customer_No": usul.get("customer_no"),
             "Nomor_SO": so_no,
             "Proforma_Type": tipe,
             "External_Document_No": usul["ext_doc"],
-            "WorkDescriptionTxt": work,
             "Posting_Date": posting.isoformat(),
             "Due_Date": jatuh.isoformat(),
             "Location_Code": merk_cfg()["pi_lokasi"],
@@ -1042,7 +1066,8 @@ def api_penagihan_tandai():
                 return jsonify(pesan=f"Tagihan {so_no} melebihi sisa kontrak."), 400
             lunas_kontrak = amount >= posisi.get(so_no, {}).get("sisa", 0) - 1
             tipe = "Final" if usul[so_no]["tipe"] == "Final" and lunas_kontrak else "Phase"
-            hasil = _buat_proforma(so_no, usul[so_no], amount, tipe, batch, oleh)
+            hasil = _buat_proforma(so_no, usul[so_no], amount, tipe, batch, oleh,
+                                   tuple(b["line_no"] for b in ubah if b["so_no"] == so_no))
             if hasil["ok"]:
                 proforma.append({"so_no": so_no, "pi_no": hasil["pi_no"]})
             else:
@@ -1213,7 +1238,7 @@ def api_proforma_detail(pid):
 
 
 EDIT_PROFORMA = {
-    "work_desc": ("WorkDescriptionTxt", 2000),
+    "work_desc": ("WorkDescription", 2000),
     "remarks": ("RemarksTxt", 2000),
     "your_ref": ("Your_Reference", 35),
     "ext_doc": ("External_Document_No", 35),
