@@ -563,25 +563,26 @@ FG_COND = (
 )
 FPPP_STAT = (
     "(SELECT l.document_no AS so_no, " + FPPP_KODE + " AS fk, COUNT(*) AS n, "
-    "SUM(COALESCE(o.qty_output, 0) >= l.quantity) AS n_ok, MAX(o.tgl_output) AS tgl "
-    "FROM bc_sales_line l LEFT JOIN app_calc_item_output o ON o.item_no = l.item_no "
+    "SUM(COALESCE(g.qty_fg, 0) >= l.quantity) AS n_ok, MAX(g.tgl_fg) AS tgl "
+    "FROM bc_sales_line l LEFT JOIN app_calc_item_fg g ON g.item_no = l.item_no "
     "WHERE " + FG_COND + " GROUP BY l.document_no, fk) f"
 )
 FROM_PENAGIHAN = (
     "FROM bc_sales_line l "
     "JOIN bc_sales_header h ON h.no = l.document_no "
     "LEFT JOIN app_calc_item_output o ON o.item_no = l.item_no "
+    "LEFT JOIN app_calc_item_fg g ON g.item_no = l.item_no "
     "LEFT JOIN app_fg_tagih t ON t.so_no = l.document_no AND t.line_no = l.line_no "
     "LEFT JOIN bc_item i ON i.no = l.item_no "
     "LEFT JOIN app_fg_tarik tr ON tr.so_no = l.document_no AND tr.line_no = l.line_no "
     "JOIN " + FPPP_STAT + " ON f.so_no = l.document_no AND f.fk = " + FPPP_KODE + " "
 )
 PI_PENUH = "(h.contract_amount > 0 AND COALESCE(h.proforma_amount_created, 0) >= h.contract_amount - 1)"
-ITEM_SIAP = "COALESCE(o.qty_output, 0) >= l.quantity"
+ITEM_SIAP = "COALESCE(g.qty_fg, 0) >= l.quantity"
 FILTER_STATUS = {
-    "belum": "AND COALESCE(t.is_ticked, 0) = 0 AND NOT " + PI_PENUH + " ",
+    "belum": "AND COALESCE(t.is_ticked, 0) = 0 AND NOT " + PI_PENUH + " AND " + ITEM_SIAP + " ",
     "sudah": "AND (t.is_ticked = 1 OR " + PI_PENUH + ") ",
-    "semua": "",
+    "semua": "AND (t.is_ticked = 1 OR " + PI_PENUH + " OR " + ITEM_SIAP + ") ",
 }
 FILTER_SIAP = "AND (t.is_ticked = 1 OR " + PI_PENUH + " OR " + ITEM_SIAP + ") "
 OUTPUT_FPPP = {
@@ -605,6 +606,8 @@ def _filter_penagihan(args):
     sejak = None
     if periode in PERIODE_HARI:
         sejak = date.today() - timedelta(days=PERIODE_HARI[periode])
+    elif periode == "bulan":
+        sejak = date.today().replace(day=1)
     elif periode == "tahun":
         sejak = date(date.today().year, 1, 1)
     if sejak:
@@ -691,7 +694,7 @@ def api_penagihan():
         rows = db.query(
             "SELECT l.document_no AS so_no, l.line_no, l.item_no, l.description AS nama_item, l.quantity AS qty, "
             "l.line_amount AS nilai, " + FPPP_NO + " AS fppp_no, " + FPPP_KODE + " AS fppp_kode, o.prod_order_no, "
-            "o.qty_output, o.tgl_output, f.tgl AS tgl_fppp, tr.tgl_tarik, i.kode_opening, i.kode_unit, "
+            "g.qty_fg AS qty_output, g.tgl_fg AS tgl_output, f.tgl AS tgl_fppp, tr.tgl_tarik, i.kode_opening, i.kode_unit, "
             "h.external_document_no AS quo, h.project_code, h.project_name, "
             "h.sell_to_customer_name AS customer, h.payment_terms_code AS top, "
             "COALESCE(t.is_ticked, 0) AS is_ticked, " + PI_PENUH + " AS pi_penuh, f.n AS fppp_n, f.n_ok AS fppp_ok, "
