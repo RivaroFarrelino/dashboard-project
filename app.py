@@ -1673,7 +1673,7 @@ def api_perubahan_kalender():
     akhir = awal + timedelta(days=41)
     rows = db.query(
         "SELECT tanggal, COUNT(*) AS n FROM app_perubahan WHERE brand = %s AND tanggal BETWEEN %s AND %s "
-        "AND field NOT LIKE 'komisi%%' AND field <> 'status' GROUP BY tanggal",
+        "AND field NOT LIKE 'komisi%%' AND field NOT IN ('status', 'so_baru') GROUP BY tanggal",
         (merk(), awal, akhir),
     )
     hitung = {r["tanggal"].isoformat(): int(r["n"]) for r in rows}
@@ -1696,7 +1696,7 @@ def _sql_perubahan(where):
 def api_perubahan():
     a = request.args
     tgl = _tanggal_arg(a.get("tanggal", "")) or date.today()
-    where, params = "WHERE p.brand = %s AND p.tanggal = %s AND p.field NOT LIKE 'komisi%%' AND p.field <> 'status' ", [merk(), tgl]
+    where, params = "WHERE p.brand = %s AND p.tanggal = %s AND p.field NOT LIKE 'komisi%%' AND p.field NOT IN ('status', 'so_baru') ", [merk(), tgl]
     jumlah = {r["field"]: int(r["n"]) for r in db.query(
         "SELECT field, COUNT(*) AS n FROM app_perubahan p " + where + "GROUP BY field", params)}
     field = a.get("field", "").strip()[:30]
