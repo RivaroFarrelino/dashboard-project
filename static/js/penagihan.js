@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const state = { f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
+const state = { output: '', f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
 
 const kunci = r => `${r.so_no}|${r.line_no}`;
 
@@ -22,6 +22,7 @@ async function muat() {
   const params = new URLSearchParams({
     q: $('f-cari').value.trim(),
     status: state.status,
+    output: state.status === 'belum' ? state.output : '',
     periode: state.f.periode,
     progres: state.f.progres.join(','),
     kontrak: state.f.kontrak.join(','),
@@ -38,6 +39,7 @@ async function muat() {
       data.rows.forEach(r => { state.bukaSo.add(kunciFp(r)); state.bukaOp.add(kunciOpR(r)); });
     }
     renderRingkas();
+    renderOutput();
     renderTabel();
     muatBanding();
   } catch (e) {
@@ -143,7 +145,7 @@ function hitungDraf() {
   const no = ++state.noHitung;
   $('laci-terap').classList.add('menghitung');
   state.timerHitung = setTimeout(async () => {
-    const p = new URLSearchParams({ q: $('f-cari').value.trim(), status: state.status, periode: state.draf.periode, progres: state.draf.progres.join(','), kontrak: state.draf.kontrak.join(','), hitung: '1' });
+    const p = new URLSearchParams({ q: $('f-cari').value.trim(), status: state.status, output: state.status === 'belum' ? state.output : '', periode: state.draf.periode, progres: state.draf.progres.join(','), kontrak: state.draf.kontrak.join(','), hitung: '1' });
     try {
       const data = await ambilJson(`/api/penagihan?${p}`);
       if (no !== state.noHitung) return;
@@ -200,7 +202,27 @@ const TANPA_OPENING = '(tanpa kode opening)';
 const labelFp = r => r.fppp_no || r.fppp_kode || '(tanpa FPPP)';
 const kunciFp = r => `${r.so_no}|${labelFp(r)}`;
 const kunciOpR = r => `${kunciFp(r)}|${r.kode_opening || TANPA_OPENING}`;
-const bisaDipilih = r => state.status === 'semua' || (state.status === 'sudah' ? Boolean(r.is_ticked) : !r.is_ticked);
+const sudahOutput = r => Number(r.qty_output || 0) >= Number(r.qty || 0);
+const dianggapTagih = r => Boolean(r.is_ticked) || Boolean(Number(r.pi_penuh));
+const bisaDipilih = r => {
+  if (Number(r.pi_penuh) && !r.is_ticked) return false;
+  if (state.status === 'sudah') return Boolean(r.is_ticked);
+  if (r.is_ticked) return state.status === 'semua';
+  return sudahOutput(r);
+};
+const OUTPUT = [['', 'Semua'], ['0', '0%'], ['30', '30%'], ['50', '50%'], ['70', '70%'], ['100', '100%']];
+
+function renderOutput() {
+  const el = $('f-output');
+  const jml = (state.data && state.data.jml_output) || null;
+  el.hidden = state.status !== 'belum';
+  if (el.hidden) return;
+  const total = jml ? Object.values(jml).reduce((a, b) => a + b, 0) : null;
+  el.innerHTML = OUTPUT.map(([v, label]) => {
+    const n = v === '' ? total : (jml ? jml[v] || 0 : null);
+    return `<button type="button" class="chip-f${state.output === v ? ' aktif' : ''}" data-output="${v}">${label}${ada(n) ? ` <span class="muted">${fmtAngka.format(n)}</span>` : ''}</button>`;
+  }).join('');
+}
 const SVG_PANAH = '<svg class="panah" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 
 function kelompok(rows) {
@@ -220,7 +242,7 @@ function kelompok(rows) {
 const tglMaks = (rows, k) => rows.reduce((m, r) => (r[k] && (!m || r[k] > m) ? r[k] : m), null);
 
 function ringkasGrup(rows) {
-  const tagih = rows.filter(r => r.is_ticked);
+  const tagih = rows.filter(dianggapTagih);
   return {
     n: rows.length,
     nilai: rows.reduce((a, r) => a + Number(r.nilai || 0), 0),
@@ -236,6 +258,7 @@ const statusTagih = g => g.nTagih === 0 ? '<span class="muted small">–</span>'
 
 function renderTabel() {
   const { rows, total, halaman, ukuran } = state.data;
+  $('tbl-fg').classList.toggle('tanpa-tagih', state.status === 'belum');
   const label = { belum: 'belum ditagih', sudah: 'sudah ditagih', semua: '' }[state.status];
   $('judul-tabel').textContent = `Daftar FG ${label}`.trim();
   const awal = total ? (halaman - 1) * ukuran + 1 : 0;
@@ -269,17 +292,17 @@ function renderTabel() {
       const bukaOp = state.bukaOp.has(ko);
       const unit = o.rows.map(r => r.kode_unit).filter(Boolean);
       const items = o.rows.map(r => `
-        <tr class="${r.is_ticked ? 'ditagih' : ''}" data-k="${esc(kunci(r))}">
+        <tr class="${dianggapTagih(r) ? 'ditagih' : ''}${!sudahOutput(r) && !dianggapTagih(r) ? ' belum-output' : ''}" data-k="${esc(kunci(r))}">
           <td class="cek">${cek('item', kunci(r), `Pilih ${r.item_no}`)}</td>
           <td><b>${teks(r.kode_unit)}</b></td>
           <td>${teks(r.item_no)}</td>
           <td class="wrap">${teks(r.nama_item)}</td>
           <td class="num">${qty(r.qty)}</td>
           <td class="num">${angka(r.nilai)}</td>
-          <td>${tanggal(r.tgl_output)}</td>
+          <td>${sudahOutput(r) ? tanggal(r.tgl_output) : '<span class="badge b-gray">Belum output</span>'}</td>
           <td>${tanggal(r.tgl_tarik)}</td>
           <td>${teks(r.prod_order_no)}</td>
-          <td class="num">${r.is_ticked && ada(r.nilai_tagih) ? `<b>${angka(r.nilai_tagih)}</b>` : ''}</td>
+          <td class="num">${r.is_ticked && ada(r.nilai_tagih) ? `<b>${angka(r.nilai_tagih)}</b>` : (Number(r.pi_penuh) && !r.is_ticked ? '<span class="badge b-blue">PI 100%</span>' : '')}</td>
           <td class="small muted">${r.is_ticked ? `${teks(r.updated_by)}<br>${teks(r.updated_at)}` : ''}</td>
         </tr>`).join('');
       return `
@@ -310,7 +333,7 @@ function renderTabel() {
       <div class="fg-so ${bukaFp ? 'buka' : ''}" data-so="${esc(f.key)}">
         <div class="fg-so-head" data-toggle-so="${esc(f.key)}">
           ${cek('fp', f.key, `Pilih FPPP ${f.fp}`)}
-          <div class="fg-judul">${SVG_PANAH}<div><b>${esc(f.fp)}</b><div class="small muted">Output ${tanggal(tglOut)}${tglTarik ? ` · Tarik ${tanggal(tglTarik)}` : ''}</div></div></div>
+          <div class="fg-judul">${SVG_PANAH}<div><b>${esc(f.fp)}</b><div class="small muted">${Number(info.fppp_ok) < Number(info.fppp_n) ? `<span class="fg-output-n">Output ${fmtAngka.format(info.fppp_ok)}/${fmtAngka.format(info.fppp_n)}</span>` : `Output ${tanggal(tglOut)}`}${tglTarik ? ` · Tarik ${tanggal(tglTarik)}` : ''}</div></div></div>
           ${sel('', `<b>${esc(f.so)}</b> <button type="button" class="btn-riwayat" data-riwayat="${esc(f.so)}">Riwayat</button><div class="small muted">${info.project_code ? `<a href="/project?kode=${encodeURIComponent(info.project_code)}">${esc(info.project_code)}</a>` : ''} ${teks(info.quo)}</div>`)}
           ${sel('wrap', `${teks(info.customer)}<div class="small muted">${[info.project_name, info.top].filter(Boolean).map(esc).join(' · ')}</div>`)}
           ${sel('', daftarPi(info.proforma))}
@@ -696,6 +719,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!b) return;
     document.querySelectorAll('#f-status button').forEach(x => x.classList.toggle('aktif', x === b));
     state.status = b.dataset.v;
+    state.halaman = 1;
+    muat();
+  });
+  $('f-output').addEventListener('click', e => {
+    const b = e.target.closest('[data-output]');
+    if (!b || b.dataset.output === state.output) return;
+    state.output = b.dataset.output;
     state.halaman = 1;
     muat();
   });
