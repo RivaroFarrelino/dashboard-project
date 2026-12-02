@@ -2069,6 +2069,137 @@ def api_komisi_closing():
     return jsonify(ok=True, jumlah=agg["n"], total=agg["total"])
 
 
+@app.get("/api/komisi/riwayat")
+def api_komisi_riwayat():
+    rows = db.query(
+        "SELECT k.periode, COUNT(DISTINCT k.so_no) AS n_so, COALESCE(SUM(k.nilai), 0) AS total, "
+        "COALESCE(SUM(IF(k.jenis = 'INDIVIDU', k.nilai, 0)), 0) AS total_sales, "
+        "COALESCE(SUM(IF(k.jenis = 'TIM', k.nilai, 0)), 0) AS total_tim, "
+        "MAX(c.closed_by) AS closed_by, DATE_FORMAT(MAX(c.closed_at), '%%Y-%%m-%%d %%H:%%i') AS closed_at "
+        "FROM app_komisi k LEFT JOIN app_komisi_closing c ON c.brand = k.brand AND c.periode = k.periode "
+        "WHERE k.brand = %s AND k.terkunci = 1 GROUP BY k.periode ORDER BY k.periode DESC",
+        (merk(),),
+    )
+    return jsonify(rows=rows)
+
+
+def _opsi_sales():
+    return [r["v"] for r in db.query(
+        "SELECT DISTINCT v FROM (SELECT sales_dim5 AS v FROM bc_sales_header WHERE brand = %s "
+        "UNION SELECT sales_dim5 FROM komisi_anggota) x WHERE v IS NOT NULL AND v <> '' ORDER BY v",
+        (merk(),),
+    )]
+
+
+@app.get("/api/komisi/riwayat/detail")
+def api_komisi_riwayat_detail():
+    a = request.args
+    periode = a.get("periode", "")
+    if not POLA_PERIODE.match(periode):
+        return jsonify(pesan="Periode tidak valid."), 400
+    where, params = "WHERE k.brand = %s AND k.periode = %s AND k.terkunci = 1 ", [merk(), periode]
+    q = a.get("q", "").strip()[:100]
+    if q:
+        like = f"%{q}%"
+        where += "AND (k.so_no LIKE %s OR k.project_code LIKE %s OR k.project_name LIKE %s OR k.customer LIKE %s OR k.penerima LIKE %s) "
+        params += [like] * 5
+    try:
+        halaman = max(1, int(a.get("halaman", "1")))
+    except ValueError:
+        halaman = 1
+    dasar = (
+        "SELECT k.so_no, MAX(k.project_code) AS project_code, MAX(k.project_name) AS project_name, MAX(k.customer) AS customer, "
+        "MAX(k.kontrak) AS kontrak, MAX(k.dpp) AS dpp, MAX(k.lunas_date) AS lunas_date, "
+        "MAX(IF(k.jenis = 'INDIVIDU', k.penerima, NULL)) AS sales, MAX(IF(k.jenis = 'INDIVIDU', k.pct, NULL)) AS pct_sales, "
+        "MAX(IF(k.jenis = 'INDIVIDU', k.nilai, NULL)) AS nilai_sales, "
+        "MAX(IF(k.jenis = 'TIM', k.penerima, NULL)) AS tim, MAX(IF(k.jenis = 'TIM', k.pct, NULL)) AS pct_tim, "
+        "MAX(IF(k.jenis = 'TIM', k.nilai, NULL)) AS nilai_tim, "
+        "MAX(u.oleh) AS diubah_oleh "
+        "FROM app_komisi k LEFT JOIN (SELECT so_no, MAX(oleh) AS oleh FROM app_komisi_ubah WHERE sumber = 'MANUAL' GROUP BY so_no) u "
+        "ON u.so_no = k.so_no " + where + "GROUP BY k.so_no "
+    )
+    total = db.query_one("SELECT COUNT(*) AS n FROM (" + dasar + ") t", params)["n"]
+    rows = db.query(dasar + "ORDER BY lunas_date DESC, k.so_no LIMIT %s OFFSET %s",
+                    params + [UKURAN_KOMISI, (halaman - 1) * UKURAN_KOMISI])
+    return jsonify(rows=rows, total=total, halaman=halaman, ukuran=UKURAN_KOMISI,
+                   opsi=_opsi_sales() if halaman == 1 and not q else None)
+
+
+def _angka_bebas(v, maks=Decimal("1e13")):
+    if v in (None, ""):
+        return None
+    n = Decimal(str(v)).quantize(Decimal("0.000001"))
+    if n < 0 or n > maks:
+        raise ValueError
+    return n
+
+
+@app.post("/api/komisi/riwayat/ubah")
+def api_komisi_riwayat_ubah():
+    data = request.get_json(silent=True) or {}
+    so_no = str(data.get("so_no", ""))[:20]
+    rows = {r["jenis"]: r for r in db.query(
+        "SELECT * FROM app_komisi WHERE brand = %s AND so_no = %s AND terkunci = 1", (merk(), so_no))}
+    if not rows:
+        return jsonify(pesan="Komisi tidak ditemukan atau belum di-closing."), 404
+    opsi = set(_opsi_sales())
+    oleh = g.user["username"]
+    perintah = []
+    for jenis, kunci in (("INDIVIDU", "sales"), ("TIM", "tim")):
+        if kunci not in data:
+            continue
+        isi = data.get(kunci) or {}
+        penerima = " ".join(str(isi.get("penerima") or "").split()).upper()[:30] or None
+        try:
+            pct = _angka_bebas(isi.get("pct"), Decimal("100"))
+            nilai = _angka_bebas(isi.get("nilai"))
+        except (ArithmeticError, ValueError):
+            return jsonify(pesan="Persen atau nilai komisi tidak valid."), 400
+        pct = pct / 100 if pct is not None else None
+        nilai = nilai.quantize(Decimal("0.01")) if nilai is not None else None
+        lama = rows.get(jenis)
+        if penerima and penerima not in opsi:
+            return jsonify(pesan=f"Nama {penerima} tidak dikenal."), 400
+        if jenis == "INDIVIDU" and not penerima:
+            return jsonify(pesan="Sales wajib diisi."), 400
+        if not lama and not penerima:
+            continue
+        if lama and not penerima:
+            perintah.append(("DELETE FROM app_komisi WHERE so_no = %s AND jenis = 'TIM'", (so_no,)))
+        elif lama:
+            if (lama["penerima"], lama["pct"], lama["nilai"]) == (penerima, pct, nilai):
+                continue
+            perintah.append((
+                "UPDATE app_komisi SET penerima = %s, pct = %s, nilai = %s, dihitung_pada = NOW() WHERE so_no = %s AND jenis = %s",
+                (penerima, pct, nilai, so_no, jenis),
+            ))
+        else:
+            b = rows["INDIVIDU"]
+            perintah.append((
+                "INSERT INTO app_komisi (so_no, jenis, brand, penerima, periode, project_code, project_name, customer, sales, "
+                "kontrak, dpp, pct, nilai, bulan_omzet, lunas_date, terkunci) VALUES "
+                "(%s, 'TIM', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1)",
+                (so_no, merk(), penerima, b["periode"], b["project_code"], b["project_name"], b["customer"], b["sales"],
+                 b["kontrak"], b["dpp"], pct, nilai, b["bulan_omzet"], b["lunas_date"]),
+            ))
+        perintah.append((
+            "INSERT INTO app_komisi_ubah (brand, so_no, jenis, penerima_lama, pct_lama, nilai_lama, penerima_baru, pct_baru, "
+            "nilai_baru, sumber, oleh) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'MANUAL', %s)",
+            (merk(), so_no, jenis, lama["penerima"] if lama else None, lama["pct"] if lama else None,
+             lama["nilai"] if lama else None, penerima, pct, nilai, oleh),
+        ))
+    if jenis_ubah := [p for p in perintah if p[0].startswith(("UPDATE", "INSERT INTO app_komisi (", "DELETE"))]:
+        if "sales" in data:
+            perintah.append((
+                "UPDATE app_komisi SET sales = %s WHERE so_no = %s",
+                ((data.get("sales") or {}).get("penerima", "").upper()[:30] or rows["INDIVIDU"]["sales"], so_no),
+            ))
+        db.transaksi(perintah)
+        log.info("Komisi closing %s diubah oleh %s (%s perubahan)", so_no, oleh, len(jenis_ubah))
+        return jsonify(ok=True)
+    return jsonify(pesan="Tidak ada perubahan."), 400
+
+
 @app.post("/api/komisi/closing/batal")
 def api_komisi_closing_batal():
     periode = str((request.get_json(silent=True) or {}).get("periode", ""))
