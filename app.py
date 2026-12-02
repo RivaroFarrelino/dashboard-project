@@ -1861,8 +1861,10 @@ SQL_KOMISI = (
 )
 
 
-def _filter_komisi(a):
+def _filter_komisi(a, hanya_sales=False):
     where, params = "WHERE k.brand = %s ", [merk()]
+    if hanya_sales:
+        where += "AND k.jenis = 'INDIVIDU' "
     periode = a.get("periode", "")
     if POLA_PERIODE.match(periode):
         where += "AND k.periode = %s "
@@ -1882,8 +1884,8 @@ def _filter_komisi(a):
     q = a.get("q", "").strip()[:100]
     if q:
         like = f"%{q}%"
-        where += "AND (k.so_no LIKE %s OR k.project_code LIKE %s OR k.project_name LIKE %s OR k.customer LIKE %s OR k.penerima LIKE %s) "
-        params += [like] * 5
+        where += "AND (k.so_no LIKE %s OR k.project_code LIKE %s OR k.project_name LIKE %s OR k.customer LIKE %s OR k.penerima LIKE %s OR k.sales LIKE %s) "
+        params += [like] * 6
     return where, params
 
 
@@ -1891,7 +1893,7 @@ def _filter_komisi(a):
 def api_komisi_summary():
     a = request.args
     _segarkan_komisi()
-    where, params = _filter_komisi(a)
+    where, params = _filter_komisi(a, hanya_sales=True)
     try:
         halaman = max(1, int(a.get("halaman", "1")))
     except ValueError:
@@ -1955,17 +1957,13 @@ def api_komisi_payment_detail():
 def api_komisi_status():
     data = request.get_json(silent=True) or {}
     dibayar = 1 if data.get("dibayar") else 0
-    item = []
-    for it in (data.get("items") or [])[:2000]:
-        so, jenis = str(it.get("so_no", ""))[:20], str(it.get("jenis", ""))
-        if so and jenis in ("INDIVIDU", "TIM"):
-            item.append((so, jenis))
+    item = list(dict.fromkeys(str(it.get("so_no", ""))[:20] for it in (data.get("items") or [])[:2000] if it.get("so_no")))
     if not item:
         return jsonify(pesan="Tidak ada data dipilih."), 400
-    kondisi = " OR ".join(["(so_no = %s AND jenis = %s)"] * len(item))
     rows = db.query(
-        "SELECT so_no, jenis, penerima FROM app_komisi WHERE brand = %s AND penerima IS NOT NULL AND (" + kondisi + ")",
-        [merk()] + [v for x in item for v in x],
+        "SELECT so_no, jenis, penerima FROM app_komisi WHERE brand = %s AND penerima IS NOT NULL AND so_no IN ("
+        + ", ".join(["%s"] * len(item)) + ")",
+        [merk()] + item,
     )
     if not rows:
         return jsonify(pesan="Komisi tidak ditemukan."), 404
@@ -1981,8 +1979,8 @@ def api_komisi_status():
             merk(), r["so_no"], "komisi_" + r["jenis"].lower(), None,
             f"{'Sudah' if dibayar else 'Belum'} dibayar · {r['penerima']}", oleh))
     db.transaksi(perintah)
-    log.info("Status komisi %s baris -> %s oleh %s", len(rows), dibayar, oleh)
-    return jsonify(ok=True, jumlah=len(rows))
+    log.info("Status komisi %s SO (%s baris) -> %s oleh %s", len(item), len(rows), dibayar, oleh)
+    return jsonify(ok=True, jumlah=len({r["so_no"] for r in rows}))
 
 
 @app.post("/api/komisi/closing")
