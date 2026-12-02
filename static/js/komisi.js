@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const state = {
   tab: 'summary', info: null,
-  s: { halaman: 1, status: '', jenis: '', data: null, urut: 0 },
+  s: { halaman: 1, status: '', data: null, urut: 0 },
   p: { bulan: '', data: null, urut: 0 },
   detail: null
 };
@@ -42,7 +42,7 @@ const bulanIni = () => {
 
 const tutup = p => (state.info && state.info.batas_tutup && p <= state.info.batas_tutup);
 
-const pilStatus = r => `<button type="button" class="km-status${Number(r.dibayar) ? ' sudah' : ''}" data-status="${esc(r.so_no)}|${esc(r.jenis)}" title="${r.dibayar_oleh ? `${esc(r.dibayar_oleh)} · ${esc(r.dibayar_pada || '')}` : ''}">${Number(r.dibayar) ? 'Sudah' : 'Belum'}</button>`;
+const pilStatus = r => `<button type="button" class="km-status${Number(r.dibayar) ? ' sudah' : ''}" data-status="${esc(r.so_no)}" title="${r.dibayar_oleh ? `${esc(r.dibayar_oleh)} · ${esc(r.dibayar_pada || '')}` : ''}">${Number(r.dibayar) ? 'Sudah' : 'Belum'}</button>`;
 
 async function muatInfo() {
   try {
@@ -71,7 +71,7 @@ async function muatSummary() {
   const no = ++state.s.urut;
   const p = new URLSearchParams({
     q: $('s-cari').value.trim(), periode: $('s-periode').value, status: state.s.status,
-    jenis: state.s.jenis, halaman: state.s.halaman
+    halaman: state.s.halaman
   });
   $('tbl-summary').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
   try {
@@ -101,8 +101,8 @@ function renderSummary() {
   }
   $('tbl-summary').innerHTML = `
     <thead><tr>
-      <th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Customer</th><th>Penerima</th><th>Jenis</th>
-      <th>Grup</th><th class="num">Kontrak</th><th class="num">DPP</th><th class="num">%</th><th class="num">Komisi</th>
+      <th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Customer</th><th>Sales</th>
+      <th class="num">Kontrak</th><th class="num">DPP</th><th class="num">%</th><th class="num">Komisi</th>
       <th>Tgl Lunas</th><th>Status</th>
     </tr></thead>
     <tbody>${rows.map(r => `
@@ -111,9 +111,7 @@ function renderSummary() {
         <td>${teks(r.project_code)}</td>
         <td class="wrap">${teks(r.project_name)}</td>
         <td class="wrap">${teks(r.customer)}</td>
-        <td>${teks(r.penerima)}</td>
-        <td>${JENIS[r.jenis] || esc(r.jenis)}</td>
-        <td>${teks(r.grup)}</td>
+        <td>${teks(r.sales)}</td>
         <td class="num">${angka(r.kontrak)}</td>
         <td class="num">${angka(r.dpp)}</td>
         <td class="num">${persenKomisi(r.pct)}</td>
@@ -128,7 +126,7 @@ async function ubahStatus(items, dibayar, ulang) {
   try {
     const h = await kirimJson('/api/komisi/status', { items, dibayar });
     await ulang();
-    toast(`${fmtAngka.format(h.jumlah)} komisi ${dibayar ? 'dibayar' : 'belum dibayar'}`, async () => {
+    toast(`${fmtAngka.format(h.jumlah)} SO ${dibayar ? 'dibayar' : 'belum dibayar'}`, async () => {
       $('toast').hidden = true;
       try { await kirimJson('/api/komisi/status', { items, dibayar: !dibayar }); await ulang(); } catch (e) { toast(e.message); }
     });
@@ -383,7 +381,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('s-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.s.halaman = 1; muatSummary(); }, 350); });
   $('s-periode').addEventListener('change', () => { state.s.halaman = 1; muatSummary(); });
   segmen('s-status', 'status');
-  segmen('s-jenis', 'jenis');
   $('s-prev').addEventListener('click', () => { state.s.halaman -= 1; muatSummary(); });
   $('s-next').addEventListener('click', () => { state.s.halaman += 1; muatSummary(); });
   document.querySelectorAll('.cek-tab').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab !== state.tab) pilihTab(b.dataset.tab, true); }));
@@ -406,17 +403,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('click', e => {
     const s = e.target.closest('[data-status]');
     if (!s) return;
-    const [so_no, jenis] = s.dataset.status.split('|');
+    const so_no = s.dataset.status;
     s.disabled = true;
-    ubahStatus([{ so_no, jenis }], !s.classList.contains('sudah'), ulangSemua);
+    ubahStatus([{ so_no }], !s.classList.contains('sudah'), ulangSemua);
   });
   $('m-sales-isi').addEventListener('change', e => {
     if (e.target.id === 'm-cek-semua') $('m-sales-isi').querySelectorAll('input[data-i]').forEach(c => { c.checked = e.target.checked; });
     hitungPilih();
   });
   $('m-sales-isi').addEventListener('click', e => { if (e.target.id === 'm-lihat-ubah') bukaUbahSales(state.detail.penerima); });
-  $('m-sudah').addEventListener('click', () => ubahStatus(terpilih().map(r => ({ so_no: r.so_no, jenis: r.jenis })), true, ulangSemua));
-  $('m-belum').addEventListener('click', () => ubahStatus(terpilih().map(r => ({ so_no: r.so_no, jenis: r.jenis })), false, ulangSemua));
+  const soTerpilih = () => [...new Set(terpilih().map(r => r.so_no))].map(so_no => ({ so_no }));
+  $('m-sudah').addEventListener('click', () => ubahStatus(soTerpilih(), true, ulangSemua));
+  $('m-belum').addEventListener('click', () => ubahStatus(soTerpilih(), false, ulangSemua));
 
   $('btn-closing').addEventListener('click', bukaClosing);
   $('m-closing-ok').addEventListener('click', jalankanClosing);
