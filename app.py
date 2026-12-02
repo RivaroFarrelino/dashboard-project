@@ -1734,7 +1734,29 @@ def api_perubahan_sales():
     if sales:
         where += "AND (p.nilai_lama = %s OR p.nilai_baru = %s) "
         params += [sales, sales]
-    rows = db.query(_sql_perubahan(where) + "ORDER BY p.tanggal DESC, p.id DESC LIMIT 500", params)
+    _segarkan_komisi()
+    rows = db.query(
+        _sql_perubahan(where).replace("SELECT p.id,", "SELECT p.dicatat_pada AS waktu, p.id,", 1)
+        + "ORDER BY p.tanggal DESC, p.id DESC LIMIT 500",
+        params,
+    )
+    so = list({r["so_no"] for r in rows})
+    catat = {}
+    for i in range(0, len(so), 500):
+        bagian = so[i:i + 500]
+        for u in db.query(
+            "SELECT so_no, penerima_lama, pct_lama, nilai_lama, penerima_baru, pct_baru, nilai_baru, dicatat_pada "
+            "FROM app_komisi_ubah WHERE brand = %s AND jenis = 'INDIVIDU' AND so_no IN (" + ", ".join(["%s"] * len(bagian)) + ") "
+            "ORDER BY dicatat_pada",
+            [merk()] + bagian,
+        ):
+            catat.setdefault(u["so_no"], []).append(u)
+    for r in rows:
+        cocok = [u for u in catat.get(r["so_no"], [])
+                 if u["penerima_lama"] == r["nilai_lama"] and u["penerima_baru"] == r["nilai_baru"] and u["dicatat_pada"] >= r["waktu"] - timedelta(minutes=1)]
+        u = cocok[0] if cocok else None
+        r["komisi"] = {k: u[k] for k in ("pct_lama", "nilai_lama", "pct_baru", "nilai_baru")} if u else None
+        r.pop("waktu", None)
     return jsonify(rows=rows, dari=dari, sampai=sampai)
 
 
@@ -1806,10 +1828,23 @@ def _segarkan_komisi(paksa=False):
                 isi.append(dasar[:1] + ("INDIVIDU", r["sales"]) + dasar[1:9] + (r["grup"], r["pct_komisi"], r["nilai_komisi"]) + dasar[9:])
             if r["nilai_tim"] is not None:
                 isi.append(dasar[:1] + ("TIM", r["manager_tim"]) + dasar[1:9] + (r["grup_tim"], r["pct_tim"], r["nilai_tim"]) + dasar[9:])
+        lama = {(r["so_no"], r["jenis"]): r for r in db.query(
+            "SELECT so_no, jenis, penerima, pct, nilai FROM app_komisi WHERE brand = %s AND terkunci = 0", (merk(),))}
+        ubah = []
+        for x in isi:
+            l = lama.get((x[0], x[1]))
+            if l and (l["penerima"] or "") != (x[2] or ""):
+                ubah.append((merk(), x[0], x[1], l["penerima"], l["pct"], l["nilai"], x[2], x[12], x[13]))
         conn = db.get_db()
         conn.begin()
         try:
             with conn.cursor() as cur:
+                if ubah:
+                    cur.executemany(
+                        "INSERT INTO app_komisi_ubah (brand, so_no, jenis, penerima_lama, pct_lama, nilai_lama, penerima_baru, pct_baru, nilai_baru) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        ubah,
+                    )
                 cur.execute("DELETE FROM app_komisi WHERE brand = %s AND terkunci = 0", (merk(),))
                 sql = (
                     "INSERT IGNORE INTO app_komisi (so_no, jenis, penerima, brand, periode, project_code, project_name, customer, "
@@ -1827,7 +1862,7 @@ def _segarkan_komisi(paksa=False):
         except Exception:
             conn.rollback()
             raise
-        log.info("Komisi %s disegarkan: %s baris", merk(), len(isi))
+        log.info("Komisi %s disegarkan: %s baris, %s ganti penerima", merk(), len(isi), len(ubah))
     finally:
         db.query("SELECT RELEASE_LOCK(%s)", (kunci,))
 
