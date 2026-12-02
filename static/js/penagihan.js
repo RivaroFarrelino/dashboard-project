@@ -411,9 +411,6 @@ function renderNomorHalaman(aktif, jumlah) {
     html += `<button type="button" class="hal-btn${n === aktif ? ' aktif' : ''}" data-hal="${n}" ${n === aktif ? 'aria-current="page"' : ''}>${fmtAngka.format(n)}</button>`;
   });
   $('hal-nomor').innerHTML = html;
-  $('hal-lompat').max = jumlah;
-  $('hal-lompat').placeholder = fmtAngka.format(aktif);
-  $('hal-lompat').closest('.hal-lompat').hidden = jumlah <= 7;
 }
 
 function keHalaman(n) {
@@ -705,12 +702,6 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-prev').addEventListener('click', () => keHalaman(state.halaman - 1));
   $('btn-next').addEventListener('click', () => keHalaman(state.halaman + 1));
   $('hal-nomor').addEventListener('click', e => { const b = e.target.closest('[data-hal]'); if (b) keHalaman(Number(b.dataset.hal)); });
-  $('hal-lompat').addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    const n = parseInt(e.target.value, 10);
-    if (Number.isFinite(n)) keHalaman(n);
-    e.target.value = '';
-  });
   $('btn-tandai').addEventListener('click', () => aksiMassal(true));
   $('btn-batal').addEventListener('click', () => aksiMassal(false));
   document.querySelectorAll('[data-tutup-tagih]').forEach(b => b.addEventListener('click', () => tutupKonfirmasi(false)));
