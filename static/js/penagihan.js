@@ -428,7 +428,7 @@ function hitungTotalKonfirmasi() {
     if (salah) { valid = false; return; }
     total += n;
   });
-  $('m-tagih-total').value = valid ? fmtAngka.format(total) : '';
+  $('m-tagih-total').textContent = valid ? `Rp ${fmtAngka.format(total)}` : '–';
   $('m-tagih-simpan').disabled = !valid || total <= 0;
   $('m-tagih-tanpa').disabled = !valid;
 }
@@ -477,14 +477,13 @@ function renderKonfirmasi(data) {
         <div class="susun-baris susun-hasil"><span>Tagihan</span><b data-hasil></b></div>
       </div>
     </div>`).join('');
-  $('m-tagih-total').readOnly = true;
   hitungTotalKonfirmasi();
 }
 
 async function bukaKonfirmasi(rows) {
   konfirmasi.rows = rows;
   $('m-tagih-isi').innerHTML = '<div class="loading">Menghitung nominal…</div>';
-  $('m-tagih-total').value = '';
+  $('m-tagih-total').textContent = '–';
   $('m-tagih-simpan').disabled = true;
   $('m-tagih-tanpa').disabled = true;
   $('m-tagih').hidden = false;
