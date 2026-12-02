@@ -17,22 +17,51 @@ function toast(t) {
   timerToast = setTimeout(() => { el.hidden = true; }, 2600);
 }
 
+const cacheFg = new Map();
+const CACHE_FG_MS = 60000;
+const kunciDasar = () => new URLSearchParams({ q: $('f-cari').value.trim(), periode: state.f.periode, progres: state.f.progres.join(','), kontrak: state.f.kontrak.join(',') }).toString();
+
 async function muat() {
   const no = ++state.urut;
-  const params = new URLSearchParams({
-    q: $('f-cari').value.trim(),
-    status: state.status,
-    output: state.status === 'belum' ? state.output : '',
-    periode: state.f.periode,
-    progres: state.f.progres.join(','),
-    kontrak: state.f.kontrak.join(','),
-    halaman: state.halaman
-  });
+  const dasar = kunciDasar();
+  const params = new URLSearchParams(dasar);
+  params.set('status', state.status);
+  params.set('output', state.status === 'belum' ? state.output : '');
+  params.set('halaman', state.halaman);
+  const kunci = params.toString();
+  const simpanan = cacheFg.get(kunci);
   tampilPesan('');
-  $('tbl-fg').innerHTML = '<div class="loading">Memuat FG…</div>';
+  if (simpanan && Date.now() - simpanan.t < CACHE_FG_MS) {
+    terapkanData(simpanan.data, params);
+    return;
+  }
+  const lama = state.data;
+  const bisaRingan = lama && lama.ringkas && state.kunciRingkas === dasar && (state.status !== 'belum' || (lama.jml_output && state.kunciOutput === `${dasar}|${state.status}`));
+  if (bisaRingan) params.set('ringan', '1');
+  if ($('tbl-fg').querySelector('.fg-so, .fg-head')) $('tbl-fg').classList.add('memuat');
+  else $('tbl-fg').innerHTML = '<div class="loading">Memuat FG…</div>';
   try {
     const data = await ambilJson(`/api/penagihan?${params}`);
     if (no !== state.urut) return;
+    if (bisaRingan) {
+      data.ringkas = lama.ringkas;
+      data.jml_output = state.status === 'belum' ? lama.jml_output : null;
+    }
+    state.kunciRingkas = dasar;
+    if (data.jml_output) state.kunciOutput = `${dasar}|${state.status}`;
+    cacheFg.set(kunci, { t: Date.now(), data });
+    terapkanData(data, params);
+  } catch (e) {
+    if (no !== state.urut) return;
+    $('tbl-fg').classList.remove('memuat');
+    tampilPesan(e.message);
+    $('tbl-fg').innerHTML = '';
+  }
+}
+
+function terapkanData(data, params) {
+  $('tbl-fg').classList.remove('memuat');
+  {
     state.data = data;
     state.pilih.clear();
     if (params.get('q')) {
@@ -42,10 +71,6 @@ async function muat() {
     renderOutput();
     renderTabel();
     muatBanding();
-  } catch (e) {
-    if (no !== state.urut) return;
-    tampilPesan(e.message);
-    $('tbl-fg').innerHTML = '';
   }
 }
 
@@ -389,6 +414,9 @@ function barisDariKunci(k) {
 }
 
 async function simpan(rows, tagih, total = {}, opsi = {}) {
+  cacheFg.clear();
+  state.kunciRingkas = null;
+  state.kunciOutput = null;
   const items = rows.map(r => ({ so_no: r.so_no, line_no: r.line_no }));
   const hasil = await kirimJson('/api/penagihan/tandai', { items, tagih, total, ...opsi });
   if (hasil.diubah_kunci) {
