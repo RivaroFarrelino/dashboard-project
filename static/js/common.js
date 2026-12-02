@@ -170,6 +170,4 @@ const nilaiField = (field, v) => {
   return esc(v);
 };
 
-const sumberField = r => (r.sumber === 'BC'
-  ? '<span class="badge b-gray">BC</span>'
-  : `<span class="badge b-blue">${esc(r.oleh || 'Koreksi')}</span>`);
+const sumberField = r => (r.sumber === 'BC' ? 'BC' : esc(r.oleh || '–'));
