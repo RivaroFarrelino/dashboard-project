@@ -918,10 +918,10 @@ function renderKoreksi() {
       return `<option value=""${nilai ? '' : ' selected'}>–</option>` + daftar.map(v => `<option value="${esc(v)}"${v === nilai ? ' selected' : ''}>${esc(v)}</option>`).join('');
     };
     const isi = f === 'kontrak'
-      ? `<input id="k-${f}" class="input-nominal-lebar" inputmode="numeric" value="${fmtAngka.format(Number(nilai || 0))}">`
+      ? `<input id="kr-${f}" class="input-nominal-lebar" inputmode="numeric" value="${fmtAngka.format(Number(nilai || 0))}">`
       : ['sales', 'arsitek', 'kontraktor'].includes(f)
-        ? `<select id="k-${f}">${opsiPilih()}</select>`
-        : `<input id="k-${f}" list="dl-${f}" autocomplete="off" maxlength="20" value="${esc(nilai || '')}">${dl(f)}`;
+        ? `<select id="kr-${f}">${opsiPilih()}</select>`
+        : `<input id="kr-${f}" list="dl-${f}" autocomplete="off" maxlength="20" value="${esc(nilai || '')}">${dl(f)}`;
     return `<label class="field k-field${beda ? ' k-beda' : ''}">
       <span class="field-label">${label}${beda ? '<span class="badge b-blue">Koreksi</span>' : ''}</span>
       <span class="field-input">${isi}</span>
@@ -956,7 +956,7 @@ function bacaFormKoreksi() {
   const d = koreksi.data;
   const ubah = {};
   for (const [f] of FIELD_KOREKSI) {
-    const el = $(`k-${f}`);
+    const el = $(`kr-${f}`);
     if (!el) continue;
     if (f === 'kontrak') {
       const n = bacaNominal(el.value);
@@ -1034,7 +1034,7 @@ function setupKoreksi() {
       e.preventDefault();
       const f = p.dataset.pulih;
       const bc = koreksi.data.bc[f];
-      $(`k-${f}`).value = f === 'kontrak' ? fmtAngka.format(Number(bc || 0)) : (bc || '');
+      $(`kr-${f}`).value = f === 'kontrak' ? fmtAngka.format(Number(bc || 0)) : (bc || '');
       return;
     }
     const h = e.target.closest('[data-hapus-bayar]');
@@ -1042,7 +1042,7 @@ function setupKoreksi() {
     if (e.target.id === 'kb-tambah') tambahBayar();
   });
   m.addEventListener('focusout', e => {
-    if (e.target.id === 'k-kontrak' || e.target.id === 'kb-nominal') {
+    if (e.target.id === 'kr-kontrak' || e.target.id === 'kb-nominal') {
       const n = bacaNominal(e.target.value);
       if (Number.isFinite(n)) e.target.value = fmtAngka.format(n);
     }
