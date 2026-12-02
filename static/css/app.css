@@ -907,3 +907,4 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .fg-output-n { color: var(--amber); font-weight: 600; }
 .km-ajak { background: var(--accent-soft); text-align: center; font-size: 13px; padding: 9px 12px !important; }
 .km-ajak[hidden] { display: none; }
+#tbl-fg.memuat { opacity: .55; pointer-events: none; transition: opacity .12s; }
