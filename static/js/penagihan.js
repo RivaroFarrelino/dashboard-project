@@ -129,7 +129,7 @@ const PROGRES = [['100', 'Finished'], ['lt50', '< 50%'], ['50_85', '50–85%'], 
 const LABEL_PROGRES = Object.fromEntries(PROGRES);
 const KONTRAK = [['0', '0%'], ['30', '30%'], ['50', '50%'], ['70', '70%'], ['100', '100%'], ['lebih', '> 100%']];
 const LABEL_KONTRAK = Object.fromEntries(KONTRAK);
-const PERIODE = [['30', '30 hari'], ['90', '90 hari'], ['180', '180 hari'], ['tahun', 'Tahun ini'], ['semua', 'Semua']];
+const PERIODE = [['bulan', 'Bulan ini'], ['30', '30 hari'], ['90', '90 hari'], ['180', '180 hari'], ['tahun', 'Tahun ini'], ['semua', 'Semua']];
 const LABEL_PERIODE = Object.fromEntries(PERIODE);
 const IKON_X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const jumlahFilter = f => f.progres.length + f.kontrak.length + (f.periode !== FILTER_AWAL.periode ? 1 : 0);
@@ -160,7 +160,6 @@ function terapkanFilter() {
 function renderLaci() {
   const d = state.draf;
   $('c-progres').innerHTML = PROGRES.map(([v, l]) => chipF(v, l, d.progres.includes(v))).join('');
-  $('c-kontrak').innerHTML = KONTRAK.map(([v, l]) => chipF(v, l, d.kontrak.includes(v))).join('');
   $('c-periode').innerHTML = PERIODE.map(([v, l]) => chipF(v, l, d.periode === v)).join('');
   $('laci-hapus').disabled = !jumlahFilter(d);
 }
@@ -235,7 +234,7 @@ const bisaDipilih = r => {
   if (r.is_ticked) return state.status === 'semua';
   return true;
 };
-const OUTPUT = [['', 'Semua'], ['0', '0%'], ['0_30', '0–30%'], ['30_50', '30–50%'], ['50_70', '50–70%'], ['70_100', '70–100%'], ['100', '100%']];
+const OUTPUT = [['', 'Semua'], ['0_30', '0–30%'], ['30_50', '30–50%'], ['50_70', '50–70%'], ['70_100', '70–100%'], ['100', '100%']];
 
 function renderOutput() {
   const el = $('f-output');
