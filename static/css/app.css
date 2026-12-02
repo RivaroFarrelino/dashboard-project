@@ -889,3 +889,14 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .fg-head, .fg-so-head { grid-template-columns: 52px minmax(185px, 1fr) minmax(175px, 1.1fr) minmax(150px, 1.3fr) minmax(120px, .9fr) 70px 110px 90px; }
 .fg-so-head > div { min-width: 0; }
 .fg-so-head .fg-judul b { white-space: nowrap; }
+
+.hal-nomor { display: flex; align-items: center; gap: 4px; }
+.hal-btn { min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.hal-btn:hover { background: var(--surface-2); border-color: var(--border); }
+.hal-btn.aktif { background: var(--accent); color: #fff; font-weight: 600; }
+.hal-titik { color: var(--muted); padding: 0 2px; }
+.hal-lompat { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+.hal-lompat[hidden] { display: none; }
+.hal-lompat input { width: 64px; height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 13px; text-align: center; background: var(--surface); color: var(--text); }
+.hal-lompat input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pager .btn-sm:disabled { opacity: .4; cursor: default; }
