@@ -1953,34 +1953,64 @@ def api_komisi_payment_detail():
     return jsonify(rows=rows)
 
 
+KOMISI_MAKS_MASSAL = 5000
+
+
 @app.post("/api/komisi/status")
 def api_komisi_status():
     data = request.get_json(silent=True) or {}
     dibayar = 1 if data.get("dibayar") else 0
-    item = list(dict.fromkeys(str(it.get("so_no", ""))[:20] for it in (data.get("items") or [])[:2000] if it.get("so_no")))
+    if isinstance(data.get("filter"), dict):
+        where, params = _filter_komisi({k: str(v) for k, v in data["filter"].items()}, hanya_sales=True)
+        item = [r["so_no"] for r in db.query(
+            "SELECT DISTINCT k.so_no FROM app_komisi k LEFT JOIN app_komisi_status s ON s.so_no = k.so_no "
+            "AND s.jenis = k.jenis AND s.penerima = k.penerima " + where + "LIMIT %s",
+            params + [KOMISI_MAKS_MASSAL + 1],
+        )]
+    else:
+        item = list(dict.fromkeys(str(it.get("so_no", ""))[:20] for it in (data.get("items") or [])[:KOMISI_MAKS_MASSAL + 1] if it.get("so_no")))
     if not item:
         return jsonify(pesan="Tidak ada data dipilih."), 400
-    rows = db.query(
-        "SELECT so_no, jenis, penerima FROM app_komisi WHERE brand = %s AND penerima IS NOT NULL AND so_no IN ("
-        + ", ".join(["%s"] * len(item)) + ")",
-        [merk()] + item,
-    )
+    if len(item) > KOMISI_MAKS_MASSAL:
+        return jsonify(pesan=f"Maksimal {KOMISI_MAKS_MASSAL:,} SO sekali ubah. Persempit filter.".replace(",", ".")), 400
+    rows = []
+    for i in range(0, len(item), 1000):
+        bagian = item[i:i + 1000]
+        rows += db.query(
+            "SELECT k.so_no, k.jenis, k.penerima, COALESCE(s.dibayar, 0) AS dibayar FROM app_komisi k "
+            "LEFT JOIN app_komisi_status s ON s.so_no = k.so_no AND s.jenis = k.jenis AND s.penerima = k.penerima "
+            "WHERE k.brand = %s AND k.penerima IS NOT NULL AND k.so_no IN (" + ", ".join(["%s"] * len(bagian)) + ")",
+            [merk()] + bagian,
+        )
+    rows = [r for r in rows if int(r["dibayar"]) != dibayar]
     if not rows:
-        return jsonify(pesan="Komisi tidak ditemukan."), 404
+        return jsonify(ok=True, jumlah=0, so=[])
     oleh = g.user["username"]
-    perintah = []
-    for r in rows:
-        perintah.append((
-            "INSERT INTO app_komisi_status (so_no, jenis, penerima, dibayar, updated_by) VALUES (%s, %s, %s, %s, %s) "
-            "ON DUPLICATE KEY UPDATE dibayar = VALUES(dibayar), updated_by = VALUES(updated_by), updated_at = NOW()",
-            (r["so_no"], r["jenis"], r["penerima"], dibayar, oleh),
-        ))
-        perintah.append(_catat_perubahan(
-            merk(), r["so_no"], "komisi_" + r["jenis"].lower(), None,
-            f"{'Sudah' if dibayar else 'Belum'} dibayar · {r['penerima']}", oleh))
-    db.transaksi(perintah)
-    log.info("Status komisi %s SO (%s baris) -> %s oleh %s", len(item), len(rows), dibayar, oleh)
-    return jsonify(ok=True, jumlah=len({r["so_no"] for r in rows}))
+    status = [(r["so_no"], r["jenis"], r["penerima"], dibayar, oleh) for r in rows]
+    catat = [(merk(), r["so_no"], "komisi_" + r["jenis"].lower(), f"{'Sudah' if dibayar else 'Belum'} dibayar · {r['penerima']}", oleh)
+             for r in rows]
+    conn = db.get_db()
+    conn.begin()
+    try:
+        with conn.cursor() as cur:
+            for i in range(0, len(status), 500):
+                cur.executemany(
+                    "INSERT INTO app_komisi_status (so_no, jenis, penerima, dibayar, updated_by) VALUES (%s, %s, %s, %s, %s) "
+                    "ON DUPLICATE KEY UPDATE dibayar = VALUES(dibayar), updated_by = VALUES(updated_by), updated_at = NOW()",
+                    status[i:i + 500],
+                )
+                cur.executemany(
+                    "INSERT INTO app_perubahan (brand, so_no, tanggal, field, nilai_lama, nilai_baru, sumber, oleh) "
+                    "VALUES (%s, %s, CURDATE(), %s, NULL, %s, 'KOREKSI', %s)",
+                    catat[i:i + 500],
+                )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    jumlah = len({r["so_no"] for r in rows})
+    log.info("Status komisi %s SO (%s baris) -> %s oleh %s", jumlah, len(rows), dibayar, oleh)
+    return jsonify(ok=True, jumlah=jumlah, so=sorted({r["so_no"] for r in rows}))
 
 
 @app.post("/api/komisi/closing")
