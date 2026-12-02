@@ -6,7 +6,7 @@ const keTanggal = s => new Date(`${s}T00:00:00`);
 const hariIni = () => iso(new Date());
 const bulanDari = s => s.slice(0, 7);
 const geserBulan = (b, n) => { const [y, m] = b.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return iso(d).slice(0, 7); };
-const state = { bulan: bulanDari(hariIni()), tanggal: hariIni(), field: '', halaman: 1, urut: 0, kal: null };
+const state = { bulan: bulanDari(hariIni()), tanggal: hariIni(), field: 'sales', halaman: 1, urut: 0, kal: null };
 
 function tampilPesan(t) {
   $('pesan').textContent = t;
@@ -39,12 +39,8 @@ function renderKalender() {
 }
 
 function renderField(jumlah) {
-  const total = Object.values(jumlah).reduce((a, b) => a + b, 0);
-  const daftar = Object.keys(LABEL_FIELD).filter(k => jumlah[k]);
-  if (state.field && !jumlah[state.field]) daftar.push(state.field);
-  $('f-field').innerHTML = [`<button type="button" class="chip-f${state.field ? '' : ' aktif'}" data-field="">Semua <span class="muted">${fmtAngka.format(total)}</span></button>`]
-    .concat(daftar.map(k => `<button type="button" class="chip-f${state.field === k ? ' aktif' : ''}" data-field="${k}">${LABEL_FIELD[k]} <span class="muted">${fmtAngka.format(jumlah[k] || 0)}</span></button>`))
-    .join('');
+  const daftar = Object.keys(LABEL_FIELD).filter(k => k === 'sales' || k === state.field || jumlah[k]);
+  $('f-field').innerHTML = daftar.map(k => `<button type="button" class="chip-f${state.field === k ? ' aktif' : ''}" data-field="${k}">${LABEL_FIELD[k]} <span class="muted">${fmtAngka.format(jumlah[k] || 0)}</span></button>`).join('');
 }
 
 async function muat() {
@@ -148,7 +144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('kal-mundur').addEventListener('click', () => geser(-1));
   $('kal-maju').addEventListener('click', () => geser(1));
   $('kal-hari-ini').addEventListener('click', () => { pilihTanggal(hariIni()); tutupKal(); });
-  $('f-field').addEventListener('click', e => { const b = e.target.closest('[data-field]'); if (b) { state.field = b.dataset.field; state.halaman = 1; muat(); } });
+  $('f-field').addEventListener('click', e => { const b = e.target.closest('[data-field]'); if (b && b.dataset.field !== state.field) { state.field = b.dataset.field; state.halaman = 1; muat(); } });
   let t = null;
   $('f-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.halaman = 1; muat(); }, 350); });
   $('btn-prev').addEventListener('click', () => { state.halaman -= 1; muat(); });
