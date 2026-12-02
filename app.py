@@ -1396,7 +1396,6 @@ def _siapkan_concat():
 
 @app.get("/data-bermasalah")
 def page_bermasalah():
-    _baca_notif_sales()
     return render_template("bermasalah.html", active="bermasalah")
 
 
