@@ -913,14 +913,14 @@ function renderKoreksi() {
     const nilai = d.nilai[f];
     const bc = d.bc[f];
     const beda = f === 'kontrak' ? Number(nilai || 0) !== Number(bc || 0) : (nilai || '') !== (bc || '');
-    const opsiSales = () => {
-      const daftar = [...new Set([...(d.opsi.sales || []), nilai, bc].filter(Boolean))].sort();
+    const opsiPilih = () => {
+      const daftar = [...new Set([...(d.opsi[f] || []), nilai, bc].filter(Boolean))].sort();
       return `<option value=""${nilai ? '' : ' selected'}>–</option>` + daftar.map(v => `<option value="${esc(v)}"${v === nilai ? ' selected' : ''}>${esc(v)}</option>`).join('');
     };
     const isi = f === 'kontrak'
       ? `<input id="k-${f}" class="input-nominal-lebar" inputmode="numeric" value="${fmtAngka.format(Number(nilai || 0))}">`
-      : f === 'sales'
-        ? `<select id="k-${f}">${opsiSales()}</select>`
+      : ['sales', 'arsitek', 'kontraktor'].includes(f)
+        ? `<select id="k-${f}">${opsiPilih()}</select>`
         : `<input id="k-${f}" list="dl-${f}" autocomplete="off" maxlength="20" value="${esc(nilai || '')}">${dl(f)}`;
     return `<label class="field k-field${beda ? ' k-beda' : ''}">
       <span class="field-label">${label}${beda ? '<span class="badge b-blue">Koreksi</span>' : ''}</span>
