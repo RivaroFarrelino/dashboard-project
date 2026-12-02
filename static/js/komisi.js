@@ -421,14 +421,148 @@ async function bukaLagi() {
 
 function pilihTab(tab, simpan) {
   if (tab !== 'summary') kosongkanPilih();
-  if (!['summary', 'payment'].includes(tab)) tab = 'summary';
+  if (!['summary', 'payment', 'riwayat'].includes(tab)) tab = 'summary';
   state.tab = tab;
   document.querySelectorAll('.cek-tab').forEach(b => b.classList.toggle('aktif', b.dataset.tab === tab));
   document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== tab; });
   if (simpan) history.replaceState(null, '', `#${tab}`);
   tampilPesan(state.info && !state.info.aktif ? 'Brand ini belum punya aturan komisi.' : '');
   if (tab === 'summary') muatSummary();
-  else muatPayment();
+  else if (tab === 'payment') muatPayment();
+  else muatRiwayat();
+}
+
+const riwayat = { periode: '', halaman: 1, data: null, opsi: [], urut: 0, edit: null };
+
+async function muatRiwayat() {
+  $('r-daftar').hidden = false;
+  $('r-detail').hidden = true;
+  $('tbl-riwayat').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
+  try {
+    const d = await ambilJson('/api/komisi/riwayat');
+    if (!d.rows.length) {
+      $('tbl-riwayat').innerHTML = '<tbody><tr><td class="loading">Belum ada closing.</td></tr></tbody>';
+      return;
+    }
+    $('tbl-riwayat').innerHTML = `
+      <thead><tr><th>Periode</th><th class="num">SO</th><th class="num">Komisi Sales</th><th class="num">Komisi Tim</th><th class="num">Total</th><th>Closing oleh</th><th>Tanggal Closing</th></tr></thead>
+      <tbody>${d.rows.map(r => `
+        <tr data-riwayat="${esc(r.periode)}" tabindex="0">
+          <td><b>${namaBulan(r.periode)}</b></td>
+          <td class="num">${fmtAngka.format(r.n_so)}</td>
+          <td class="num">${angka(r.total_sales)}</td>
+          <td class="num">${angka(r.total_tim)}</td>
+          <td class="num"><b>${angka(r.total)}</b></td>
+          <td>${teks(r.closed_by)}</td>
+          <td>${r.closed_at ? tanggal(r.closed_at.slice(0, 10)) : STRIP}</td>
+        </tr>`).join('')}
+      </tbody>`;
+  } catch (e) {
+    $('tbl-riwayat').innerHTML = `<tbody><tr><td class="loading">${esc(e.message)}</td></tr></tbody>`;
+  }
+}
+
+function bukaRiwayat(periode) {
+  riwayat.periode = periode;
+  riwayat.halaman = 1;
+  $('r-cari').value = '';
+  $('r-judul').textContent = namaBulan(periode);
+  $('r-daftar').hidden = true;
+  $('r-detail').hidden = false;
+  muatRiwayatDetail();
+}
+
+async function muatRiwayatDetail() {
+  const no = ++riwayat.urut;
+  $('tbl-riwayat-detail').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
+  try {
+    const d = await ambilJson(`/api/komisi/riwayat/detail?${new URLSearchParams({ periode: riwayat.periode, q: $('r-cari').value.trim(), halaman: riwayat.halaman })}`);
+    if (no !== riwayat.urut) return;
+    riwayat.data = d;
+    if (d.opsi) riwayat.opsi = d.opsi;
+    renderRiwayatDetail();
+  } catch (e) {
+    $('tbl-riwayat-detail').innerHTML = `<tbody><tr><td class="loading">${esc(e.message)}</td></tr></tbody>`;
+  }
+}
+
+function renderRiwayatDetail() {
+  const { rows, total, halaman, ukuran } = riwayat.data;
+  const awal = total ? (halaman - 1) * ukuran + 1 : 0;
+  $('r-info').textContent = total ? `${fmtAngka.format(awal)}–${fmtAngka.format(awal + rows.length - 1)} dari ${fmtAngka.format(total)}` : '';
+  $('r-prev').disabled = halaman <= 1;
+  $('r-next').disabled = halaman * ukuran >= total;
+  if (!rows.length) {
+    $('tbl-riwayat-detail').innerHTML = '<tbody><tr><td class="loading">Tidak ditemukan.</td></tr></tbody>';
+    return;
+  }
+  $('tbl-riwayat-detail').innerHTML = `
+    <thead><tr>
+      <th>SO</th><th>Nama Project</th><th class="num">DPP</th>
+      <th>Sales</th><th class="num">%</th><th class="num">Komisi</th>
+      <th>Tim Leader</th><th class="num">%</th><th class="num">Komisi Tim</th><th></th>
+    </tr></thead>
+    <tbody>${rows.map((r, i) => `
+      <tr>
+        <td><b>${esc(r.so_no)}</b><div class="small muted">${teks(r.project_code)}</div></td>
+        <td class="wrap">${teks(r.project_name)}<div class="small muted">${teks(r.customer)}</div></td>
+        <td class="num">${angka(r.dpp)}</td>
+        <td>${teks(r.sales)}</td>
+        <td class="num">${persenKomisi(r.pct_sales)}</td>
+        <td class="num"><b>${angka(r.nilai_sales)}</b></td>
+        <td>${teks(r.tim)}</td>
+        <td class="num">${ada(r.pct_tim) ? persenKomisi(r.pct_tim) : STRIP}</td>
+        <td class="num">${ada(r.nilai_tim) ? `<b>${angka(r.nilai_tim)}</b>` : STRIP}</td>
+        <td class="num"><button type="button" class="btn-sm" data-edit="${i}" title="${r.diubah_oleh ? `Diubah oleh ${esc(r.diubah_oleh)}` : ''}">Ubah</button></td>
+      </tr>`).join('')}
+    </tbody>`;
+}
+
+const pctInput = v => (ada(v) ? String(Math.round(Number(v) * 100 * 10000) / 10000).replace('.', ',') : '');
+const bacaAngka = v => {
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  const n = Number(s.replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : NaN;
+};
+
+function bukaEdit(i) {
+  const r = riwayat.data.rows[i];
+  riwayat.edit = r;
+  $('m-edit-sub').textContent = [r.so_no, r.project_name].filter(Boolean).join(' · ');
+  const opsi = (pilih, kosong) => (kosong ? '<option value="">–</option>' : '') + [...new Set([...riwayat.opsi, pilih].filter(Boolean))].sort()
+    .map(v => `<option value="${esc(v)}"${v === pilih ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  const blok = (kunci, label, penerima, pct, nilai, kosong) => `
+    <div class="detail-title pf-sub-judul">${label}</div>
+    <div class="pf-form km-edit">
+      <label class="field k-field"><span class="field-label">Nama</span><span class="field-input"><select id="e-${kunci}-nama">${opsi(penerima, kosong)}</select></span></label>
+      <label class="field k-field"><span class="field-label">%</span><span class="field-input"><input id="e-${kunci}-pct" inputmode="decimal" value="${pctInput(pct)}" data-pct="${kunci}"></span></label>
+      <label class="field k-field km-edit-nilai"><span class="field-label">Komisi</span><span class="field-input"><input id="e-${kunci}-nilai" class="input-nominal-lebar" inputmode="numeric" value="${ada(nilai) ? fmtAngka.format(Number(nilai)) : ''}"></span></label>
+    </div>`;
+  $('m-edit-isi').innerHTML = `
+    <div class="tagih-ringkas small"><span>DPP <b>${angka(r.dpp)}</b></span><span>Kontrak <b>${angka(r.kontrak)}</b></span></div>
+    ${blok('sales', 'Sales', r.sales, r.pct_sales, r.nilai_sales, false)}
+    ${blok('tim', 'Tim Leader', r.tim, r.pct_tim, r.nilai_tim, true)}`;
+  bukaModal('m-edit');
+}
+
+async function simpanEdit() {
+  const r = riwayat.edit;
+  const ambil = k => ({ penerima: $(`e-${k}-nama`).value, pct: bacaAngka($(`e-${k}-pct`).value), nilai: bacaAngka($(`e-${k}-nilai`).value) });
+  const isi = { so_no: r.so_no, sales: ambil('sales'), tim: ambil('tim') };
+  if ([isi.sales, isi.tim].some(x => Number.isNaN(x.pct) || Number.isNaN(x.nilai))) { toast('Persen atau nilai komisi tidak valid.'); return; }
+  const b = $('m-edit-simpan');
+  b.disabled = true;
+  try {
+    await kirimJson('/api/komisi/riwayat/ubah', isi);
+    tutupModal($('m-edit'));
+    toast(`Komisi ${r.so_no} diubah`);
+    await muatRiwayatDetail();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    b.disabled = false;
+  }
 }
 
 function segmen(id, kunci) {
@@ -508,6 +642,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('m-sudah').addEventListener('click', () => ubahStatus(soTerpilih(), true, ulangSemua));
   $('m-belum').addEventListener('click', () => ubahStatus(soTerpilih(), false, ulangSemua));
 
+  $('tbl-riwayat').addEventListener('click', e => { const tr = e.target.closest('[data-riwayat]'); if (tr) bukaRiwayat(tr.dataset.riwayat); });
+  $('tbl-riwayat').addEventListener('keydown', e => { const tr = e.target.closest('[data-riwayat]'); if (tr && e.key === 'Enter') bukaRiwayat(tr.dataset.riwayat); });
+  $('r-kembali').addEventListener('click', muatRiwayat);
+  let tr = null;
+  $('r-cari').addEventListener('input', () => { clearTimeout(tr); tr = setTimeout(() => { riwayat.halaman = 1; muatRiwayatDetail(); }, 350); });
+  $('r-prev').addEventListener('click', () => { riwayat.halaman -= 1; muatRiwayatDetail(); });
+  $('r-next').addEventListener('click', () => { riwayat.halaman += 1; muatRiwayatDetail(); });
+  $('tbl-riwayat-detail').addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) bukaEdit(Number(b.dataset.edit)); });
+  $('m-edit-isi').addEventListener('input', e => {
+    const k = e.target.dataset.pct;
+    if (!k || !riwayat.edit) return;
+    const p = bacaAngka(e.target.value);
+    if (Number.isFinite(p)) $(`e-${k}-nilai`).value = fmtAngka.format(Math.round(Number(riwayat.edit.dpp || 0) * p / 100));
+  });
+  $('m-edit-simpan').addEventListener('click', simpanEdit);
   $('btn-closing').addEventListener('click', bukaClosing);
   $('m-closing-ok').addEventListener('click', jalankanClosing);
   $('km-closing-info').addEventListener('click', e => { if (e.target.id === 'btn-buka') bukaLagi(); });
