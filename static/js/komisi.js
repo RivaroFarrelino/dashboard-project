@@ -333,7 +333,7 @@ async function bukaUbahSales(sales) {
       return;
     }
     $('m-ubah-isi').innerHTML = `<div class="table-wrap"><table class="tbl">
-      <thead><tr><th>Tanggal</th><th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Sebelum</th><th></th><th>Sesudah</th><th>Sumber</th></tr></thead>
+      <thead><tr><th>Tanggal</th><th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Sebelum</th><th></th><th>Sesudah</th><th>Diubah oleh</th></tr></thead>
       <tbody>${d.rows.map(r => `
         <tr>
           <td>${tanggal(r.tanggal)} <span class="muted small">${esc(r.jam || '')}</span></td>
