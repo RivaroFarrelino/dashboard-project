@@ -210,7 +210,7 @@ const bisaDipilih = r => {
   if (r.is_ticked) return state.status === 'semua';
   return sudahOutput(r);
 };
-const OUTPUT = [['', 'Semua'], ['0', '0%'], ['30', '30%'], ['50', '50%'], ['70', '70%'], ['100', '100%']];
+const OUTPUT = [['', 'Semua'], ['0', '0%'], ['0_30', '0–30%'], ['30_50', '30–50%'], ['50_70', '50–70%'], ['70_100', '70–100%'], ['100', '100%']];
 
 function renderOutput() {
   const el = $('f-output');
@@ -299,10 +299,10 @@ function renderTabel() {
           <td class="wrap">${teks(r.nama_item)}</td>
           <td class="num">${qty(r.qty)}</td>
           <td class="num">${angka(r.nilai)}</td>
-          <td>${sudahOutput(r) ? tanggal(r.tgl_output) : '<span class="badge b-gray">Belum output</span>'}</td>
+          <td>${sudahOutput(r) ? tanggal(r.tgl_output) : '<span class="muted">Belum output</span>'}</td>
           <td>${tanggal(r.tgl_tarik)}</td>
           <td>${teks(r.prod_order_no)}</td>
-          <td class="num">${r.is_ticked && ada(r.nilai_tagih) ? `<b>${angka(r.nilai_tagih)}</b>` : (Number(r.pi_penuh) && !r.is_ticked ? '<span class="badge b-blue">PI 100%</span>' : '')}</td>
+          <td class="num">${r.is_ticked && ada(r.nilai_tagih) ? `<b>${angka(r.nilai_tagih)}</b>` : ''}</td>
           <td class="small muted">${r.is_ticked ? `${teks(r.updated_by)}<br>${teks(r.updated_at)}` : ''}</td>
         </tr>`).join('');
       return `
