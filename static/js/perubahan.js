@@ -79,7 +79,7 @@ function render({ rows, total, halaman, ukuran }) {
   $('tbl-ubah').innerHTML = `
     <thead><tr>
       <th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Customer</th><th>Data</th>
-      <th>Sebelum</th><th></th><th>Sesudah</th><th>Sumber</th><th>Jam</th>
+      <th>Sebelum</th><th></th><th>Sesudah</th><th>Diubah oleh</th><th>Jam</th>
     </tr></thead>
     <tbody>${rows.map(r => {
       const baru = r.so_no !== soSebelum;
