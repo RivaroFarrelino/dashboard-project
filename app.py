@@ -586,14 +586,15 @@ FILTER_STATUS = {
 FILTER_SIAP = "AND (t.is_ticked = 1 OR " + PI_PENUH + " OR " + ITEM_SIAP + ") "
 OUTPUT_FPPP = {
     "0": "f.n_ok = 0",
-    "30": "(f.n_ok > 0 AND f.n_ok * 100 < f.n * 50)",
-    "50": "(f.n_ok * 100 >= f.n * 50 AND f.n_ok * 100 < f.n * 70)",
-    "70": "(f.n_ok * 100 >= f.n * 70 AND f.n_ok < f.n)",
+    "0_30": "(f.n_ok > 0 AND f.n_ok * 100 < f.n * 30)",
+    "30_50": "(f.n_ok * 100 >= f.n * 30 AND f.n_ok * 100 < f.n * 50)",
+    "50_70": "(f.n_ok * 100 >= f.n * 50 AND f.n_ok * 100 < f.n * 70)",
+    "70_100": "(f.n_ok * 100 >= f.n * 70 AND f.n_ok < f.n)",
     "100": "f.n_ok = f.n",
 }
 KELAS_OUTPUT = (
-    "CASE WHEN f.n_ok = 0 THEN '0' WHEN f.n_ok * 100 < f.n * 50 THEN '30' "
-    "WHEN f.n_ok * 100 < f.n * 70 THEN '50' WHEN f.n_ok < f.n THEN '70' ELSE '100' END"
+    "CASE WHEN f.n_ok = 0 THEN '0' WHEN f.n_ok * 100 < f.n * 30 THEN '0_30' WHEN f.n_ok * 100 < f.n * 50 THEN '30_50' "
+    "WHEN f.n_ok * 100 < f.n * 70 THEN '50_70' WHEN f.n_ok < f.n THEN '70_100' ELSE '100' END"
 )
 
 
