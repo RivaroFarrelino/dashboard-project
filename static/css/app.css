@@ -914,3 +914,5 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .ubah-turun { color: var(--red); font-weight: 600; }
 .tagih-ringkas b.ubah-naik { color: var(--green); }
 .tagih-ringkas b.ubah-turun { color: var(--red); }
+.km-edit { grid-template-columns: 1.6fr .7fr 1.2fr; }
+.modal-box.modal-kecil:has(.km-edit) { width: min(640px, 100%); }
