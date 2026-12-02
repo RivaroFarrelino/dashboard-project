@@ -576,12 +576,25 @@ FROM_PENAGIHAN = (
     "LEFT JOIN app_fg_tarik tr ON tr.so_no = l.document_no AND tr.line_no = l.line_no "
     "JOIN " + FPPP_STAT + " ON f.so_no = l.document_no AND f.fk = " + FPPP_KODE + " "
 )
-FPPP_SIAP = "f.n_ok = f.n"
+PI_PENUH = "(h.contract_amount > 0 AND COALESCE(h.proforma_amount_created, 0) >= h.contract_amount - 1)"
+ITEM_SIAP = "COALESCE(o.qty_output, 0) >= l.quantity"
 FILTER_STATUS = {
-    "belum": "AND COALESCE(t.is_ticked, 0) = 0 AND " + FPPP_SIAP + " ",
-    "sudah": "AND t.is_ticked = 1 ",
-    "semua": "AND (t.is_ticked = 1 OR " + FPPP_SIAP + ") ",
+    "belum": "AND COALESCE(t.is_ticked, 0) = 0 AND NOT " + PI_PENUH + " ",
+    "sudah": "AND (t.is_ticked = 1 OR " + PI_PENUH + ") ",
+    "semua": "",
 }
+FILTER_SIAP = "AND (t.is_ticked = 1 OR " + PI_PENUH + " OR " + ITEM_SIAP + ") "
+OUTPUT_FPPP = {
+    "0": "f.n_ok = 0",
+    "30": "(f.n_ok > 0 AND f.n_ok * 100 < f.n * 50)",
+    "50": "(f.n_ok * 100 >= f.n * 50 AND f.n_ok * 100 < f.n * 70)",
+    "70": "(f.n_ok * 100 >= f.n * 70 AND f.n_ok < f.n)",
+    "100": "f.n_ok = f.n",
+}
+KELAS_OUTPUT = (
+    "CASE WHEN f.n_ok = 0 THEN '0' WHEN f.n_ok * 100 < f.n * 50 THEN '30' "
+    "WHEN f.n_ok * 100 < f.n * 70 THEN '50' WHEN f.n_ok < f.n THEN '70' ELSE '100' END"
+)
 
 
 def _filter_penagihan(args):
@@ -632,7 +645,19 @@ def page_penagihan():
 def api_penagihan():
     where, params = _filter_penagihan(request.args)
     status = request.args.get("status", "belum")
-    filter_status = FILTER_STATUS.get(status, FILTER_STATUS["belum"])
+    if status not in FILTER_STATUS:
+        status = "belum"
+    filter_status = FILTER_STATUS[status]
+    jml_output = None
+    if status == "belum" and request.args.get("hitung") != "1":
+        jml_output = {r["k"]: int(r["n"]) for r in db.query(
+            "SELECT " + KELAS_OUTPUT + " AS k, COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS n "
+            + FROM_PENAGIHAN + where + filter_status + "GROUP BY k",
+            params,
+        )}
+    output = request.args.get("output", "")
+    if status == "belum" and output in OUTPUT_FPPP:
+        filter_status += "AND " + OUTPUT_FPPP[output] + " "
     if request.args.get("hitung") == "1":
         n = db.query_one(
             "SELECT COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS n " + FROM_PENAGIHAN + where + filter_status, params,
@@ -644,10 +669,10 @@ def api_penagihan():
         halaman = 1
     ringkas = db.query_one(
         "SELECT COUNT(*) AS jml, COALESCE(SUM(l.line_amount), 0) AS nilai, "
-        "COALESCE(SUM(t.is_ticked = 1), 0) AS jml_tagih, "
-        "COALESCE(SUM(IF(t.is_ticked = 1, l.line_amount, 0)), 0) AS nilai_tagih, "
+        "COALESCE(SUM(t.is_ticked = 1 OR " + PI_PENUH + "), 0) AS jml_tagih, "
+        "COALESCE(SUM(IF(t.is_ticked = 1 OR " + PI_PENUH + ", l.line_amount, 0)), 0) AS nilai_tagih, "
         "COALESCE(SUM(IF(t.is_ticked = 1, t.nilai_tagih, 0)), 0) AS nominal_tagih "
-        + FROM_PENAGIHAN + where + FILTER_STATUS["semua"],
+        + FROM_PENAGIHAN + where + FILTER_SIAP,
         params,
     )
     fp_page = db.query(
@@ -667,7 +692,8 @@ def api_penagihan():
             "o.qty_output, o.tgl_output, f.tgl AS tgl_fppp, tr.tgl_tarik, i.kode_opening, i.kode_unit, "
             "h.external_document_no AS quo, h.project_code, h.project_name, "
             "h.sell_to_customer_name AS customer, h.payment_terms_code AS top, "
-            "COALESCE(t.is_ticked, 0) AS is_ticked, t.nilai_tagih, t.updated_by, "
+            "COALESCE(t.is_ticked, 0) AS is_ticked, " + PI_PENUH + " AS pi_penuh, f.n AS fppp_n, f.n_ok AS fppp_ok, "
+            "t.nilai_tagih, t.updated_by, "
             "DATE_FORMAT(t.updated_at, '%%Y-%%m-%%d %%H:%%i') AS updated_at "
             + FROM_PENAGIHAN + where + filter_status
             + "AND (l.document_no, " + FPPP_KODE + ") IN (" + ", ".join(["(%s, %s)"] * len(pasangan)) + ") "
@@ -679,7 +705,7 @@ def api_penagihan():
     rows.sort(key=lambda r: urutan.get((r["so_no"], r["fppp_kode"]), 0))
     for r in rows:
         r["proforma"] = proforma.get(r["so_no"], [])
-    return jsonify(ringkas=ringkas, total=total, halaman=halaman, ukuran=UKURAN_HALAMAN_FPPP, rows=rows)
+    return jsonify(ringkas=ringkas, total=total, halaman=halaman, ukuran=UKURAN_HALAMAN_FPPP, rows=rows, jml_output=jml_output)
 
 
 SQL_FP3 = (
@@ -726,7 +752,7 @@ def api_penagihan_banding():
         "COALESCE(SUM(GREATEST(0, h.contract_amount - COALESCE(h.proforma_amount_created, 0))), 0) AS kontrak_belum "
         "FROM (SELECT l.document_no AS so_no, COUNT(*) AS jml, SUM(t.is_ticked = 1) AS jml_tagih, "
         "COUNT(DISTINCT " + FPPP_KODE + ") AS n_fppp "
-        + FROM_PENAGIHAN + where + FILTER_STATUS["semua"] + "GROUP BY l.document_no) x "
+        + FROM_PENAGIHAN + where + FILTER_SIAP + "GROUP BY l.document_no) x "
         "JOIN (" + SQL_FP3 + ") fp ON fp.so_no = x.so_no "
         "JOIN bc_sales_header h ON h.no = x.so_no",
         params + [merk()],
