@@ -650,7 +650,8 @@ def api_penagihan():
         status = "belum"
     filter_status = FILTER_STATUS[status]
     jml_output = None
-    if status == "belum" and request.args.get("hitung") != "1":
+    ringan = request.args.get("ringan") == "1"
+    if status == "belum" and request.args.get("hitung") != "1" and not ringan:
         jml_output = {r["k"]: int(r["n"]) for r in db.query(
             "SELECT " + KELAS_OUTPUT + " AS k, COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS n "
             + FROM_PENAGIHAN + where + filter_status + "GROUP BY k",
@@ -668,7 +669,7 @@ def api_penagihan():
         halaman = max(1, int(request.args.get("halaman", "1")))
     except ValueError:
         halaman = 1
-    ringkas = db.query_one(
+    ringkas = None if ringan else db.query_one(
         "SELECT COUNT(*) AS jml, COALESCE(SUM(l.line_amount), 0) AS nilai, "
         "COALESCE(SUM(t.is_ticked = 1 OR " + PI_PENUH + "), 0) AS jml_tagih, "
         "COALESCE(SUM(IF(t.is_ticked = 1 OR " + PI_PENUH + ", l.line_amount, 0)), 0) AS nilai_tagih, "
