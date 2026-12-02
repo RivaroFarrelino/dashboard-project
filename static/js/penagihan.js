@@ -35,7 +35,7 @@ async function muat() {
     state.data = data;
     state.pilih.clear();
     if (params.get('q')) {
-      data.rows.forEach(r => { state.bukaSo.add(r.so_no); state.bukaFp.add(kunciFp(r)); state.bukaOp.add(kunciOpR(r)); });
+      data.rows.forEach(r => { state.bukaSo.add(kunciFp(r)); state.bukaOp.add(kunciOpR(r)); });
     }
     renderRingkas();
     renderTabel();
@@ -148,11 +148,11 @@ function hitungDraf() {
       const data = await ambilJson(`/api/penagihan?${p}`);
       if (no !== state.noHitung) return;
       const n = Number(data.total || 0);
-      $('laci-terap').textContent = n ? `Tampilkan ${fmtAngka.format(n)} SO` : 'Tidak ada SO';
+      $('laci-terap').textContent = n ? `Tampilkan ${fmtAngka.format(n)} FPPP` : 'Tidak ada FPPP';
       $('laci-terap').disabled = !n;
     } catch (e) {
       if (no !== state.noHitung) return;
-      $('laci-terap').textContent = 'Tampilkan SO';
+      $('laci-terap').textContent = 'Tampilkan FPPP';
       $('laci-terap').disabled = false;
     } finally {
       if (no === state.noHitung) $('laci-terap').classList.remove('menghitung');
@@ -164,7 +164,7 @@ function bukaLaci() {
   state.draf = { periode: state.f.periode, progres: [...state.f.progres], kontrak: [...state.f.kontrak] };
   renderLaci();
   const total = state.data ? Number(state.data.total || 0) : 0;
-  $('laci-terap').textContent = total ? `Tampilkan ${fmtAngka.format(total)} SO` : 'Tampilkan SO';
+  $('laci-terap').textContent = total ? `Tampilkan ${fmtAngka.format(total)} FPPP` : 'Tampilkan FPPP';
   $('laci-terap').disabled = false;
   const laci = $('laci');
   laci.hidden = false;
@@ -204,24 +204,17 @@ const bisaDipilih = r => state.status === 'semua' || (state.status === 'sudah' ?
 const SVG_PANAH = '<svg class="panah" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 
 function kelompok(rows) {
-  const so = new Map();
+  const fps = new Map();
   rows.forEach(r => {
-    if (!so.has(r.so_no)) so.set(r.so_no, { so: r.so_no, info: r, rows: [], fps: new Map() });
-    const g = so.get(r.so_no);
-    g.rows.push(r);
     const fk = kunciFp(r);
-    if (!g.fps.has(fk)) g.fps.set(fk, { key: fk, fp: labelFp(r), rows: [], ops: new Map() });
-    const f = g.fps.get(fk);
+    if (!fps.has(fk)) fps.set(fk, { key: fk, fp: labelFp(r), so: r.so_no, info: r, rows: [], ops: new Map() });
+    const f = fps.get(fk);
     f.rows.push(r);
     const ok = kunciOpR(r);
     if (!f.ops.has(ok)) f.ops.set(ok, { key: ok, op: r.kode_opening || TANPA_OPENING, rows: [] });
     f.ops.get(ok).rows.push(r);
   });
-  return [...so.values()].map(g => ({
-    ...g,
-    nOp: [...g.fps.values()].reduce((a, f) => a + f.ops.size, 0),
-    fps: [...g.fps.values()].map(f => ({ ...f, ops: [...f.ops.values()] }))
-  }));
+  return [...fps.values()].map(f => ({ ...f, ops: [...f.ops.values()] }));
 }
 
 const tglMaks = (rows, k) => rows.reduce((m, r) => (r[k] && (!m || r[k] > m) ? r[k] : m), null);
@@ -247,7 +240,7 @@ function renderTabel() {
   $('judul-tabel').textContent = `Daftar FG ${label}`.trim();
   const awal = total ? (halaman - 1) * ukuran + 1 : 0;
   const grup = kelompok(rows);
-  $('info-halaman').textContent = total ? `SO ${fmtAngka.format(awal)}–${fmtAngka.format(awal + grup.length - 1)} dari ${fmtAngka.format(total)}` : '';
+  $('info-halaman').textContent = total ? `FPPP ${fmtAngka.format(awal)}–${fmtAngka.format(awal + grup.length - 1)} dari ${fmtAngka.format(total)}` : '';
   $('btn-prev').disabled = halaman <= 1;
   $('btn-next').disabled = halaman * ukuran >= total;
   updatePilih();
@@ -263,15 +256,13 @@ function renderTabel() {
   const head = `
     <div class="fg-head">
       <label class="cek-area"><input type="checkbox" id="pilih-semua" aria-label="Pilih semua"></label>
-      <div>SO</div><div>Customer</div><div>TOP</div><div>Proforma</div><div class="num">Item</div><div class="num">Nilai</div><div class="num">Ditagih</div>
+      <div>FPPP</div><div>SO</div><div>Customer</div><div>Proforma</div><div class="num">Item</div><div class="num">Nilai</div><div class="num">Ditagih</div>
     </div>`;
-  const body = grup.map(g => {
-    const rg = ringkasGrup(g.rows);
-    const bukaSo = state.bukaSo.has(g.so);
-    const fps = g.fps.map(f => {
-      const rf = ringkasGrup(f.rows);
-      const bukaFp = state.bukaFp.has(f.key);
-      const ops = f.ops.map(o => {
+  const body = grup.map(f => {
+    const rf = ringkasGrup(f.rows);
+    const bukaFp = state.bukaSo.has(f.key);
+    const info = f.info;
+    const ops = f.ops.map(o => {
       const ko = o.key;
       const ro = ringkasGrup(o.rows);
       const bukaOp = state.bukaOp.has(ko);
@@ -311,34 +302,22 @@ function renderTabel() {
             </table>
           </div>
         </div>`;
-      }).join('');
-      return `
-        <div class="fg-fp ${bukaFp ? 'buka' : ''}" data-fp="${esc(f.key)}">
-          <div class="fg-op-head fg-fp-head" data-toggle-fp="${esc(f.key)}">
-            ${cek('fp', f.key, `Pilih FPPP ${f.fp}`)}
-            <div class="fg-judul">${SVG_PANAH}<b>${esc(f.fp)}</b></div>
-            ${sel('', `<span class="muted small">Output</span> ${tanggal(tglMaks(f.rows, 'tgl_fppp'))}`)}
-            ${sel('', `<span class="muted small">Tarik</span> ${tanggal(tglMaks(f.rows, 'tgl_tarik'))}`)}
-            ${sel('num', `${rf.n} item<div class="small muted">${f.ops.length} opening</div>`)}
-            ${sel('num', angka(rf.nilai))}
-            ${sel('num fg-tagih', statusTagih(rf))}
-          </div>
-          <div class="fg-fp-isi" ${bukaFp ? '' : 'hidden'}>${ops}</div>
-        </div>`;
     }).join('');
+    const tglOut = tglMaks(f.rows, 'tgl_fppp');
+    const tglTarik = tglMaks(f.rows, 'tgl_tarik');
     return `
-      <div class="fg-so ${bukaSo ? 'buka' : ''}" data-so="${esc(g.so)}">
-        <div class="fg-so-head" data-toggle-so="${esc(g.so)}">
-          ${cek('so', g.so, `Pilih ${g.so}`)}
-          <div class="fg-judul">${SVG_PANAH}<div><b>${esc(g.so)}</b> <button type="button" class="btn-riwayat" data-riwayat="${esc(g.so)}">Riwayat</button><div class="small muted">${g.info.project_code ? `<a href="/project?kode=${encodeURIComponent(g.info.project_code)}">${esc(g.info.project_code)}</a>` : ''} ${teks(g.info.quo)}</div></div></div>
-          ${sel('wrap', teks(g.info.customer))}
-          ${sel('', teks(g.info.top))}
-          ${sel('', daftarPi(g.info.proforma))}
-          ${sel('num', `${rg.n} item<div class="small muted">${g.fps.length} FPPP · ${g.nOp} opening</div>`)}
-          ${sel('num', angka(rg.nilai))}
-          ${sel('num fg-tagih', statusTagih(rg))}
+      <div class="fg-so ${bukaFp ? 'buka' : ''}" data-so="${esc(f.key)}">
+        <div class="fg-so-head" data-toggle-so="${esc(f.key)}">
+          ${cek('fp', f.key, `Pilih FPPP ${f.fp}`)}
+          <div class="fg-judul">${SVG_PANAH}<div><b>${esc(f.fp)}</b><div class="small muted">Output ${tanggal(tglOut)}${tglTarik ? ` · Tarik ${tanggal(tglTarik)}` : ''}</div></div></div>
+          ${sel('', `<b>${esc(f.so)}</b> <button type="button" class="btn-riwayat" data-riwayat="${esc(f.so)}">Riwayat</button><div class="small muted">${info.project_code ? `<a href="/project?kode=${encodeURIComponent(info.project_code)}">${esc(info.project_code)}</a>` : ''} ${teks(info.quo)}</div>`)}
+          ${sel('wrap', `${teks(info.customer)}<div class="small muted">${[info.project_name, info.top].filter(Boolean).map(esc).join(' · ')}</div>`)}
+          ${sel('', daftarPi(info.proforma))}
+          ${sel('num', `${rf.n} item<div class="small muted">${f.ops.length} opening</div>`)}
+          ${sel('num', angka(rf.nilai))}
+          ${sel('num fg-tagih', statusTagih(rf))}
         </div>
-        <div class="fg-so-isi" ${bukaSo ? '' : 'hidden'}>${fps}</div>
+        <div class="fg-so-isi" ${bukaFp ? '' : 'hidden'}>${ops}</div>
       </div>`;
   }).join('');
   $('tbl-fg').innerHTML = head + body;
