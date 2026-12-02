@@ -904,3 +904,5 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .tanpa-tagih .fg-tagih, .tanpa-tagih .fg-head > div:last-child { display: none; }
 .fg-item tr.belum-output td { color: var(--muted); }
 .fg-output-n { color: var(--amber); font-weight: 600; }
+.km-ajak { background: var(--accent-soft); text-align: center; font-size: 13px; padding: 9px 12px !important; }
+.km-ajak[hidden] { display: none; }
