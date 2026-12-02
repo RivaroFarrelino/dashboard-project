@@ -208,7 +208,7 @@ const bisaDipilih = r => {
   if (Number(r.pi_penuh) && !r.is_ticked) return false;
   if (state.status === 'sudah') return Boolean(r.is_ticked);
   if (r.is_ticked) return state.status === 'semua';
-  return sudahOutput(r);
+  return true;
 };
 const OUTPUT = [['', 'Semua'], ['0', '0%'], ['0_30', '0–30%'], ['30_50', '30–50%'], ['50_70', '50–70%'], ['70_100', '70–100%'], ['100', '100%']];
 
@@ -292,14 +292,14 @@ function renderTabel() {
       const bukaOp = state.bukaOp.has(ko);
       const unit = o.rows.map(r => r.kode_unit).filter(Boolean);
       const items = o.rows.map(r => `
-        <tr class="${dianggapTagih(r) ? 'ditagih' : ''}${!sudahOutput(r) && !dianggapTagih(r) ? ' belum-output' : ''}" data-k="${esc(kunci(r))}">
+        <tr class="${dianggapTagih(r) ? 'ditagih' : ''}${!sudahOutput(r) ? ' belum-output' : ''}" data-k="${esc(kunci(r))}">
           <td class="cek">${cek('item', kunci(r), `Pilih ${r.item_no}`)}</td>
           <td><b>${teks(r.kode_unit)}</b></td>
           <td>${teks(r.item_no)}</td>
           <td class="wrap">${teks(r.nama_item)}</td>
           <td class="num">${qty(r.qty)}</td>
           <td class="num">${angka(r.nilai)}</td>
-          <td>${sudahOutput(r) ? tanggal(r.tgl_output) : '<span class="muted">Belum output</span>'}</td>
+          <td>${sudahOutput(r) ? tanggal(r.tgl_output) : '<span class="belum-out">Belum output</span>'}</td>
           <td>${tanggal(r.tgl_tarik)}</td>
           <td>${teks(r.prod_order_no)}</td>
           <td class="num">${r.is_ticked && ada(r.nilai_tagih) ? `<b>${angka(r.nilai_tagih)}</b>` : ''}</td>
@@ -311,7 +311,7 @@ function renderTabel() {
             ${cek('op', ko, `Pilih opening ${o.op}`)}
             <div class="fg-judul">${SVG_PANAH}<b>${esc(o.op)}</b></div>
             ${sel('fg-unit small muted', unit.length ? esc(unit.join(', ')) : '')}
-            ${sel('', '')}
+            ${sel('small', (() => { const n = o.rows.filter(r => !sudahOutput(r)).length; return n ? `<span class="belum-out">${n === o.rows.length ? 'Belum output' : `${n} belum output`}</span>` : ''; })())}
             ${sel('num', `${ro.n} item`)}
             ${sel('num', angka(ro.nilai))}
             ${sel('num fg-tagih', statusTagih(ro))}
@@ -482,6 +482,7 @@ function hitungTotalKonfirmasi() {
 }
 
 function renderKonfirmasi(data) {
+  const belumOutputKonf = new Set(konfirmasi.rows.filter(r => !sudahOutput(r)).map(r => `${r.so_no}|${r.item_no}`));
   $('m-tagih-isi').innerHTML = data.so.map(so => `
     <div class="tagih-so" data-so="${esc(so.so_no)}" data-item="${Number(so.subtotal)}" data-sisa="${Number(so.sisa)}">
       <div class="tagih-so-head">
@@ -509,7 +510,7 @@ function renderKonfirmasi(data) {
               <td>${teks(it.kode_opening)}</td>
               <td>${teks(it.kode_unit)}</td>
               <td>${teks(it.item_no)}</td>
-              <td class="wrap">${teks(it.nama_item)}</td>
+              <td class="wrap">${teks(it.nama_item)}${belumOutputKonf.has(`${so.so_no}|${it.item_no}`) ? ' <span class="belum-out">· Belum output</span>' : ''}</td>
               <td class="num">${qty(it.qty)}</td>
               <td class="num">${angka(it.nilai)}</td>
             </tr>`).join('')}
