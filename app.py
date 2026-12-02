@@ -49,6 +49,7 @@ log = logging.getLogger("dashboard")
 N8N_PROFORMA_URL = os.environ.get("N8N_PROFORMA_URL", "").strip()
 N8N_PROFORMA_TOKEN = os.environ.get("N8N_PROFORMA_TOKEN", "").strip()
 PI_JATUH_TEMPO = 30
+PI_PER_PERMINTAAN = 3
 PI_TIPE = ("Phase", "Final")
 
 
@@ -1051,8 +1052,8 @@ def api_penagihan_tandai():
     posisi = _posisi_kontrak(list(dict.fromkeys(b["so_no"] for b in ubah))) if tagih else {}
     if buat_pi and ubah:
         so_pi = list(dict.fromkeys(b["so_no"] for b in ubah))
-        if len(so_pi) > 5:
-            return jsonify(pesan="Buat proforma maksimal 5 SO sekaligus."), 400
+        if len(so_pi) > PI_PER_PERMINTAAN:
+            return jsonify(pesan=f"Buat proforma maksimal {PI_PER_PERMINTAAN} SO per permintaan. Muat ulang halaman lalu coba lagi."), 400
         total_so = data.get("total") if isinstance(data.get("total"), dict) else {}
         usul = _usul_proforma(so_pi, ubah)
         for so_no in so_pi:
