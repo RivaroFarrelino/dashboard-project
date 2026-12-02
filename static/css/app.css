@@ -895,8 +895,4 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .hal-btn:hover { background: var(--surface-2); border-color: var(--border); }
 .hal-btn.aktif { background: var(--accent); color: #fff; font-weight: 600; }
 .hal-titik { color: var(--muted); padding: 0 2px; }
-.hal-lompat { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
-.hal-lompat[hidden] { display: none; }
-.hal-lompat input { width: 64px; height: 32px; border: 1px solid var(--border); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 13px; text-align: center; background: var(--surface); color: var(--text); }
-.hal-lompat input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .pager .btn-sm:disabled { opacity: .4; cursor: default; }
