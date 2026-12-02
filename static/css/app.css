@@ -439,7 +439,8 @@ body.halaman-login { background: var(--surface); min-height: 100vh; display: fle
 .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--border); flex-wrap: wrap; }
 .modal-foot .modal-aksi { margin-top: 0; }
 .tagih-total { display: flex; flex-direction: column; }
-.tagih-total { gap: 4px; }
+.tagih-total { gap: 2px; }
+.tagih-total-angka { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.2; }
 .input-nominal.input-sub { font-weight: 600; }
 .input-nominal.input-total { width: 200px; height: 40px; font-size: 18px; font-weight: 700; text-align: left; }
 .tagih-so { margin-bottom: 18px; }
