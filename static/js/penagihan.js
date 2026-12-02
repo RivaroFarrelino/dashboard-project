@@ -400,6 +400,8 @@ const bacaAngka = v => {
 };
 
 const konfirmasi = { rows: [], data: null, selesai: null };
+const PI_PER_KIRIM = 2;
+const PI_MAKS_KLIK = 30;
 
 function tutupKonfirmasi(tersimpan) {
   $('m-tagih').hidden = true;
@@ -506,14 +508,39 @@ async function simpanKonfirmasi(buatPi) {
   });
   const kunciItem = new Set(konfirmasi.data.so.flatMap(so => so.items.map(it => `${it.so_no}|${it.line_no}`)));
   const rows = konfirmasi.rows.filter(r => kunciItem.has(kunci(r)));
+  const soList = [...new Set(rows.map(r => r.so_no))];
+  if (buatPi && soList.length > PI_MAKS_KLIK) {
+    toast(`Buat proforma maksimal ${PI_MAKS_KLIK} SO per klik.`);
+    return;
+  }
   const tombol = [$('m-tagih-simpan'), $('m-tagih-tanpa')];
   const label = $('m-tagih-simpan').textContent;
   tombol.forEach(t => { t.disabled = true; });
-  if (buatPi) $('m-tagih-simpan').textContent = 'Membuat proforma…';
   try {
-    const hasil = await simpan(rows, true, total, buatPi ? { buat_pi: true } : {});
-    const pi = (hasil.proforma || []).map(p => p.pi_no);
-    const gagal = hasil.gagal || [];
+    let hasil;
+    let pi = [];
+    let gagal = [];
+    if (buatPi) {
+      hasil = { proforma: [], gagal: [], diubah: 0 };
+      for (let i = 0; i < soList.length; i += PI_PER_KIRIM) {
+        const bagian = soList.slice(i, i + PI_PER_KIRIM);
+        $('m-tagih-simpan').textContent = `Membuat proforma ${Math.min(i + bagian.length, soList.length)}/${soList.length}…`;
+        const totalBagian = Object.fromEntries(bagian.map(so => [so, total[so]]));
+        try {
+          const h = await simpan(rows.filter(r => bagian.includes(r.so_no)), true, totalBagian, { buat_pi: true });
+          hasil.proforma.push(...(h.proforma || []));
+          hasil.gagal.push(...(h.gagal || []));
+          hasil.diubah += Number(h.diubah || 0);
+        } catch (e) {
+          hasil.gagal.push(...soList.slice(i).map(so => ({ so_no: so, pesan: i === 0 ? e.message : `Belum diproses: ${e.message}` })));
+          break;
+        }
+      }
+    } else {
+      hasil = await simpan(rows, true, total, {});
+    }
+    pi = (hasil.proforma || []).map(p => p.pi_no);
+    gagal = hasil.gagal || [];
     if (gagal.length) {
       $('m-tagih-isi').querySelectorAll('.alert-tagih').forEach(x => x.remove());
       $('m-tagih-isi').insertAdjacentHTML('afterbegin', `<div class="alert alert-tagih">${gagal.map(x => `${esc(x.so_no)}: ${esc(x.pesan)}`).join('<br>')}</div>`);
