@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const state = {
   tab: 'summary', info: null,
-  s: { halaman: 1, status: '', data: null, urut: 0 },
+  s: { halaman: 1, status: '', data: null, urut: 0, pilih: new Map(), semua: false, filterPilih: null },
   p: { bulan: '', data: null, urut: 0 },
   detail: null
 };
@@ -97,16 +97,21 @@ function renderSummary() {
   $('s-next').disabled = halaman * ukuran >= total;
   if (!rows.length) {
     $('tbl-summary').innerHTML = '<tbody><tr><td class="loading">Belum ada komisi.</td></tr></tbody>';
+    renderPilih();
     return;
   }
   $('tbl-summary').innerHTML = `
-    <thead><tr>
+    <thead>
+    <tr><td colspan="11" class="km-ajak" id="s-ajak" hidden></td></tr>
+    <tr>
+      <th class="cek"><input type="checkbox" id="s-cek-semua" aria-label="Pilih semua di halaman"></th>
       <th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Customer</th><th>Sales</th>
       <th class="num">Kontrak</th><th class="num">DPP</th><th class="num">%</th><th class="num">Komisi</th>
       <th>Tgl Lunas</th><th>Status</th>
     </tr></thead>
     <tbody>${rows.map(r => `
       <tr>
+        <td class="cek"><input type="checkbox" data-pilih="${esc(r.so_no)}" data-nilai="${Number(r.nilai || 0)}" aria-label="Pilih ${esc(r.so_no)}"></td>
         <td><b>${esc(r.so_no)}</b></td>
         <td>${teks(r.project_code)}</td>
         <td class="wrap">${teks(r.project_name)}</td>
@@ -120,19 +125,67 @@ function renderSummary() {
         <td>${pilStatus(r)}</td>
       </tr>`).join('')}
     </tbody>`;
+  renderPilih();
 }
 
-async function ubahStatus(items, dibayar, ulang) {
+async function ubahStatus(sasaran, dibayar, ulang) {
+  const isi = Array.isArray(sasaran) ? { items: sasaran } : { filter: sasaran };
   try {
-    const h = await kirimJson('/api/komisi/status', { items, dibayar });
+    const h = await kirimJson('/api/komisi/status', { ...isi, dibayar });
     await ulang();
+    const balik = (h.so || []).map(so_no => ({ so_no }));
+    if (!h.jumlah) { toast('Tidak ada yang berubah'); return true; }
     toast(`${fmtAngka.format(h.jumlah)} SO ${dibayar ? 'dibayar' : 'belum dibayar'}`, async () => {
       $('toast').hidden = true;
-      try { await kirimJson('/api/komisi/status', { items, dibayar: !dibayar }); await ulang(); } catch (e) { toast(e.message); }
+      try { await kirimJson('/api/komisi/status', { items: balik, dibayar: !dibayar }); await ulang(); } catch (e) { toast(e.message); }
     });
+    return true;
   } catch (e) {
     toast(e.message);
+    return false;
   }
+}
+
+const filterSummary = () => ({ q: $('s-cari').value.trim(), periode: $('s-periode').value, status: state.s.status });
+
+function kosongkanPilih() {
+  state.s.pilih.clear();
+  state.s.semua = false;
+  renderPilih();
+}
+
+function renderPilih() {
+  const d = state.s.data;
+  const n = state.s.semua ? Number(d ? d.total : 0) : state.s.pilih.size;
+  const nilai = state.s.semua ? null : [...state.s.pilih.values()].reduce((a, v) => a + Number(v || 0), 0);
+  $('s-aksi').hidden = !n;
+  document.body.classList.toggle('ada-aksi', n > 0);
+  $('s-pilih-info').textContent = `${fmtAngka.format(n)} SO dipilih`;
+  $('s-pilih-nilai').textContent = nilai === null ? 'Semua sesuai filter' : `Komisi ${fmtAngka.format(nilai)}`;
+  const semuaHal = $('s-cek-semua');
+  if (semuaHal && d) {
+    const dipilih = d.rows.filter(r => state.s.semua || state.s.pilih.has(r.so_no)).length;
+    semuaHal.checked = dipilih > 0 && dipilih === d.rows.length;
+    semuaHal.indeterminate = dipilih > 0 && dipilih < d.rows.length;
+  }
+  document.querySelectorAll('#tbl-summary input[data-pilih]').forEach(c => { c.checked = state.s.semua || state.s.pilih.has(c.dataset.pilih); });
+  const ajak = $('s-ajak');
+  if (ajak && d) {
+    const halPenuh = d.rows.length && d.rows.every(r => state.s.pilih.has(r.so_no));
+    ajak.hidden = !(state.s.semua || (halPenuh && d.total > d.rows.length));
+    ajak.innerHTML = state.s.semua
+      ? `Semua ${fmtAngka.format(d.total)} SO sesuai filter dipilih. <button type="button" class="km-link" data-ajak="batal">Batal</button>`
+      : `${fmtAngka.format(d.rows.length)} SO di halaman ini dipilih. <button type="button" class="km-link" data-ajak="semua">Pilih semua ${fmtAngka.format(d.total)} SO</button>`;
+  }
+}
+
+async function tandaiMassal(dibayar) {
+  const sasaran = state.s.semua ? state.s.filterPilih : [...state.s.pilih.keys()].map(so_no => ({ so_no }));
+  const tombol = [$('s-tandai-sudah'), $('s-tandai-belum')];
+  tombol.forEach(b => { b.disabled = true; });
+  const ok = await ubahStatus(sasaran, dibayar, ulangSemua);
+  tombol.forEach(b => { b.disabled = false; });
+  if (ok) kosongkanPilih();
 }
 
 async function muatPayment() {
@@ -355,6 +408,7 @@ async function bukaLagi() {
 }
 
 function pilihTab(tab, simpan) {
+  if (tab !== 'summary') kosongkanPilih();
   if (!['summary', 'payment'].includes(tab)) tab = 'summary';
   state.tab = tab;
   document.querySelectorAll('.cek-tab').forEach(b => b.classList.toggle('aktif', b.dataset.tab === tab));
@@ -372,14 +426,40 @@ function segmen(id, kunci) {
     $(id).querySelectorAll('button').forEach(x => x.classList.toggle('aktif', x === b));
     state.s[kunci] = b.dataset.v;
     state.s.halaman = 1;
+    kosongkanPilih();
     muatSummary();
   });
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
   let t = null;
-  $('s-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.s.halaman = 1; muatSummary(); }, 350); });
-  $('s-periode').addEventListener('change', () => { state.s.halaman = 1; muatSummary(); });
+  $('s-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.s.halaman = 1; kosongkanPilih(); muatSummary(); }, 350); });
+  $('s-periode').addEventListener('change', () => { state.s.halaman = 1; kosongkanPilih(); muatSummary(); });
+  $('tbl-summary').addEventListener('change', e => {
+    const d = state.s.data;
+    if (e.target.id === 's-cek-semua') {
+      state.s.semua = false;
+      d.rows.forEach(r => { if (e.target.checked) state.s.pilih.set(r.so_no, r.nilai); else state.s.pilih.delete(r.so_no); });
+    } else if (e.target.dataset.pilih) {
+      if (state.s.semua) {
+        state.s.semua = false;
+        d.rows.forEach(r => state.s.pilih.set(r.so_no, r.nilai));
+      }
+      if (e.target.checked) state.s.pilih.set(e.target.dataset.pilih, Number(e.target.dataset.nilai));
+      else state.s.pilih.delete(e.target.dataset.pilih);
+    }
+    renderPilih();
+  });
+  $('tbl-summary').addEventListener('click', e => {
+    const a = e.target.closest('[data-ajak]');
+    if (!a) return;
+    if (a.dataset.ajak === 'semua') { state.s.semua = true; state.s.filterPilih = filterSummary(); }
+    else kosongkanPilih();
+    renderPilih();
+  });
+  $('s-pilih-batal').addEventListener('click', kosongkanPilih);
+  $('s-tandai-sudah').addEventListener('click', () => tandaiMassal(true));
+  $('s-tandai-belum').addEventListener('click', () => tandaiMassal(false));
   segmen('s-status', 'status');
   $('s-prev').addEventListener('click', () => { state.s.halaman -= 1; muatSummary(); });
   $('s-next').addEventListener('click', () => { state.s.halaman += 1; muatSummary(); });
