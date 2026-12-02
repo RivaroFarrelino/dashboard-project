@@ -13,6 +13,7 @@
 <div class="cek-tabs" role="tablist" aria-label="Tampilan">
   <button type="button" class="cek-tab aktif" role="tab" data-tab="summary">Summary</button>
   <button type="button" class="cek-tab" role="tab" data-tab="payment">Payment</button>
+  <button type="button" class="cek-tab" role="tab" data-tab="riwayat">History Closing</button>
 </div>
 
 <div data-panel="summary">
@@ -64,6 +65,54 @@
   </div>
   <div class="card">
     <div class="table-wrap"><table class="tbl tbl-klik" id="tbl-payment"></table></div>
+  </div>
+</div>
+
+<div data-panel="riwayat" hidden>
+  <div class="card" id="r-daftar">
+    <div class="table-wrap"><table class="tbl tbl-klik" id="tbl-riwayat"></table></div>
+  </div>
+  <div id="r-detail" hidden>
+    <div class="filter-bar card km-bar">
+      <div class="km-bulan">
+        <button type="button" class="btn-icon" id="r-kembali" aria-label="Kembali"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <b id="r-judul"></b>
+      </div>
+      <div class="search search-sm">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="r-cari" type="search" placeholder="Cari SO, project, customer, sales">
+      </div>
+    </div>
+    <div class="card">
+      <div class="table-wrap"><table class="tbl" id="tbl-riwayat-detail"></table></div>
+      <div class="pager">
+        <span class="muted small" id="r-info"></span>
+        <div class="toolbar">
+          <button class="btn-sm" id="r-prev">‹ Sebelumnya</button>
+          <button class="btn-sm" id="r-next">Berikutnya ›</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="m-edit" hidden>
+  <div class="modal-box modal-kecil" role="dialog" aria-modal="true" aria-labelledby="m-edit-judul">
+    <div class="modal-head">
+      <div>
+        <h3 id="m-edit-judul">Ubah Komisi</h3>
+        <div class="muted small" id="m-edit-sub"></div>
+      </div>
+      <button class="btn-icon" data-tutup aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="m-edit-isi"></div>
+    <div class="modal-foot">
+      <span></span>
+      <div class="modal-aksi">
+        <button type="button" class="btn" data-tutup>Batal</button>
+        <button type="button" class="btn-utama btn-utama-auto" id="m-edit-simpan">Simpan</button>
+      </div>
+    </div>
   </div>
 </div>
 
