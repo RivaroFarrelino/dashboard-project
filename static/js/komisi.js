@@ -332,17 +332,29 @@ async function bukaUbahSales(sales) {
       $('m-ubah-isi').innerHTML = '<div class="loading">Tidak ada perubahan sales.</div>';
       return;
     }
-    $('m-ubah-isi').innerHTML = `<div class="table-wrap"><table class="tbl">
-      <thead><tr><th>Tanggal</th><th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Sebelum</th><th></th><th>Sesudah</th><th>Diubah oleh</th></tr></thead>
+    const kom = (nilai, pct) => (ada(nilai) ? `<b>${angka(nilai)}</b><div class="small muted">${persenKomisi(pct)}</div>` : '<span class="muted">–</span>');
+    const selisih = k => {
+      if (!k) return '<span class="muted">–</span>';
+      const n = Number(k.nilai_baru || 0) - Number(k.nilai_lama || 0);
+      return n ? `<span class="${n > 0 ? 'ubah-naik' : 'ubah-turun'}">${n > 0 ? '+' : '−'}${fmtAngka.format(Math.abs(n))}</span>` : '<span class="muted">0</span>';
+    };
+    const total = d.rows.reduce((a, r) => a + (r.komisi ? Number(r.komisi.nilai_baru || 0) - Number(r.komisi.nilai_lama || 0) : 0), 0);
+    $('m-ubah-isi').innerHTML = `
+      <div class="tagih-ringkas small">
+        <span>Perubahan <b>${fmtAngka.format(d.rows.length)}</b></span>
+        <span>Selisih komisi <b class="${total > 0 ? 'ubah-naik' : total < 0 ? 'ubah-turun' : ''}">${total > 0 ? '+' : total < 0 ? '−' : ''}${fmtAngka.format(Math.abs(total))}</b></span>
+      </div>
+      <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Tanggal</th><th>SO</th><th>Nama Project</th><th>Sales</th><th class="num">Komisi Sebelum</th><th class="num">Komisi Sesudah</th><th class="num">Selisih</th><th>Diubah oleh</th></tr></thead>
       <tbody>${d.rows.map(r => `
         <tr>
-          <td>${tanggal(r.tanggal)} <span class="muted small">${esc(r.jam || '')}</span></td>
-          <td><b>${esc(r.so_no)}</b></td>
-          <td>${teks(r.project_code)}</td>
+          <td>${tanggal(r.tanggal)}<div class="small muted">${esc(r.jam || '')}</div></td>
+          <td><b>${esc(r.so_no)}</b><div class="small muted">${teks(r.project_code)}</div></td>
           <td class="wrap">${teks(r.project_name)}</td>
-          <td class="ubah-lama">${nilaiField('sales', r.nilai_lama)}</td>
-          <td class="ubah-panah">→</td>
-          <td class="ubah-baru">${nilaiField('sales', r.nilai_baru)}</td>
+          <td><span class="ubah-lama">${nilaiField('sales', r.nilai_lama)}</span> <span class="ubah-panah">→</span> <span class="ubah-baru">${nilaiField('sales', r.nilai_baru)}</span></td>
+          <td class="num">${r.komisi ? kom(r.komisi.nilai_lama, r.komisi.pct_lama) : '<span class="muted">–</span>'}</td>
+          <td class="num">${r.komisi ? kom(r.komisi.nilai_baru, r.komisi.pct_baru) : '<span class="muted">–</span>'}</td>
+          <td class="num">${selisih(r.komisi)}</td>
           <td>${sumberField(r)}</td>
         </tr>`).join('')}
       </tbody></table></div>`;
