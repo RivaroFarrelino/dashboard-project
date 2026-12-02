@@ -1668,7 +1668,8 @@ def api_perubahan_kalender():
     awal = pertama - timedelta(days=(pertama.weekday() + 1) % 7)
     akhir = awal + timedelta(days=41)
     rows = db.query(
-        "SELECT tanggal, COUNT(*) AS n FROM app_perubahan WHERE brand = %s AND tanggal BETWEEN %s AND %s GROUP BY tanggal",
+        "SELECT tanggal, COUNT(*) AS n FROM app_perubahan WHERE brand = %s AND tanggal BETWEEN %s AND %s "
+        "AND field NOT LIKE 'komisi%%' GROUP BY tanggal",
         (merk(), awal, akhir),
     )
     hitung = {r["tanggal"].isoformat(): int(r["n"]) for r in rows}
@@ -1691,7 +1692,7 @@ def _sql_perubahan(where):
 def api_perubahan():
     a = request.args
     tgl = _tanggal_arg(a.get("tanggal", "")) or date.today()
-    where, params = "WHERE p.brand = %s AND p.tanggal = %s ", [merk(), tgl]
+    where, params = "WHERE p.brand = %s AND p.tanggal = %s AND p.field NOT LIKE 'komisi%%' ", [merk(), tgl]
     jumlah = {r["field"]: int(r["n"]) for r in db.query(
         "SELECT field, COUNT(*) AS n FROM app_perubahan p " + where + "GROUP BY field", params)}
     field = a.get("field", "").strip()[:30]
@@ -1987,8 +1988,6 @@ def api_komisi_status():
         return jsonify(ok=True, jumlah=0, so=[])
     oleh = g.user["username"]
     status = [(r["so_no"], r["jenis"], r["penerima"], dibayar, oleh) for r in rows]
-    catat = [(merk(), r["so_no"], "komisi_" + r["jenis"].lower(), f"{'Sudah' if dibayar else 'Belum'} dibayar · {r['penerima']}", oleh)
-             for r in rows]
     conn = db.get_db()
     conn.begin()
     try:
@@ -1998,11 +1997,6 @@ def api_komisi_status():
                     "INSERT INTO app_komisi_status (so_no, jenis, penerima, dibayar, updated_by) VALUES (%s, %s, %s, %s, %s) "
                     "ON DUPLICATE KEY UPDATE dibayar = VALUES(dibayar), updated_by = VALUES(updated_by), updated_at = NOW()",
                     status[i:i + 500],
-                )
-                cur.executemany(
-                    "INSERT INTO app_perubahan (brand, so_no, tanggal, field, nilai_lama, nilai_baru, sumber, oleh) "
-                    "VALUES (%s, %s, CURDATE(), %s, NULL, %s, 'KOREKSI', %s)",
-                    catat[i:i + 500],
                 )
         conn.commit()
     except Exception:
