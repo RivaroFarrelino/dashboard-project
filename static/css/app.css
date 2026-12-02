@@ -910,3 +910,7 @@ body.ada-aksi .pager { margin-bottom: 72px; }
 .km-ajak[hidden] { display: none; }
 #tbl-fg.memuat { opacity: .55; pointer-events: none; transition: opacity .12s; }
 .k-field .field-input select { padding-right: 32px; }
+.ubah-naik { color: var(--green); font-weight: 600; }
+.ubah-turun { color: var(--red); font-weight: 600; }
+.tagih-ringkas b.ubah-naik { color: var(--green); }
+.tagih-ringkas b.ubah-turun { color: var(--red); }
