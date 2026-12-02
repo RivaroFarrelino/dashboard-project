@@ -1764,7 +1764,7 @@ def _segarkan_komisi(paksa=False):
         "SELECT DATE_FORMAT(MAX(finished_at), '%%Y-%%m-%%d %%H:%%i:%%s') AS t FROM app_sync_log WHERE brand = %s AND status = 'OK'",
         (merk(),),
     ) or {}
-    tanda = sync.get("t") or "-"
+    tanda = f"{sync.get('t') or '-'}|p2"
 
     def masih_segar():
         stamp = db.query_one(
@@ -1779,8 +1779,8 @@ def _segarkan_komisi(paksa=False):
     try:
         if not paksa and masih_segar():
             return
-        t = _closing_terakhir()
-        minimal = _bulan_geser(t["periode"], 1) if t else "0000-00"
+        ada_closing = bool(_closing_terakhir())
+        buka = _periode_buka()
         rows = db.query(
             "SELECT k.so_no, k.sales, k.kontrak, k.dpp, k.grup, k.pct_komisi, k.nilai_komisi, k.manager_tim, k.grup_tim, "
             "k.pct_tim, k.nilai_tim, k.bulan_komisi, k.tanggal_keluar_komisi AS lunas, h.project_code, h.project_name, "
@@ -1793,7 +1793,8 @@ def _segarkan_komisi(paksa=False):
         )
         isi = []
         for r in rows:
-            periode = max(r["lunas"].strftime("%Y-%m"), minimal)
+            bulan_lunas = r["lunas"].strftime("%Y-%m")
+            periode = bulan_lunas if not ada_closing and bulan_lunas < buka else buka
             dasar = (r["so_no"], merk(), periode, r["project_code"], r["project_name"], r["customer"], r["sales"],
                      r["kontrak"], r["dpp"], r["bulan_komisi"], r["lunas"])
             if r["nilai_komisi"] is not None:
