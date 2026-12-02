@@ -885,3 +885,6 @@ body.ada-aksi .pager { margin-bottom: 72px; }
   .km-ringkas { grid-template-columns: 1fr; }
   .km-head { align-items: flex-start; }
 }
+.fg-head, .fg-so-head { grid-template-columns: 52px minmax(185px, 1fr) minmax(175px, 1.1fr) minmax(150px, 1.3fr) minmax(120px, .9fr) 70px 110px 90px; }
+.fg-so-head > div { min-width: 0; }
+.fg-so-head .fg-judul b { white-space: nowrap; }
