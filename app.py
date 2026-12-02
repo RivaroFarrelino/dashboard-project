@@ -81,7 +81,27 @@ def merk_cfg():
 @app.context_processor
 def inject_globals():
     return {"brand_kode": merk(), "brand_nama": merk_cfg()["nama"], "daftar_brand": BRANDS,
-            "user": g.get("user"), "aset_v": ASET_VERSI}
+            "user": g.get("user"), "aset_v": ASET_VERSI, "notif_sales": _notif_sales()}
+
+
+SQL_NOTIF_SALES = (
+    "FROM app_perubahan p WHERE p.brand = %s AND p.field = 'sales' AND p.tanggal >= CURDATE() - INTERVAL 30 DAY "
+    "AND p.id > COALESCE((SELECT last_id FROM app_notif_baca WHERE username = %s AND brand = p.brand AND jenis = 'sales'), 0) "
+    "AND COALESCE(p.oleh, '') <> %s"
+)
+
+
+def _notif_sales():
+    u = g.get("user")
+    if not u or "notif_sales" in g:
+        return g.get("notif_sales", 0)
+    try:
+        g.notif_sales = int(db.query_one("SELECT COUNT(*) AS n " + SQL_NOTIF_SALES,
+                                         (merk(), u["username"], u["username"]))["n"])
+    except Exception:
+        log.exception("Gagal hitung notif sales")
+        g.notif_sales = 0
+    return g.notif_sales
 
 
 @app.post("/api/brand")
@@ -1376,6 +1396,7 @@ def _siapkan_concat():
 
 @app.get("/data-bermasalah")
 def page_bermasalah():
+    _baca_notif_sales()
     return render_template("bermasalah.html", active="bermasalah")
 
 
@@ -1660,7 +1681,21 @@ def api_koreksi_bayar_hapus(so_no, kid):
 
 @app.get("/perubahan-data")
 def page_perubahan():
+    _baca_notif_sales()
     return render_template("perubahan.html", active="perubahan")
+
+
+def _baca_notif_sales():
+    try:
+        db.query(
+            "INSERT INTO app_notif_baca (username, brand, jenis, last_id) "
+            "SELECT %s, %s, 'sales', COALESCE(MAX(id), 0) FROM app_perubahan WHERE brand = %s AND field = 'sales' "
+            "ON DUPLICATE KEY UPDATE last_id = GREATEST(last_id, VALUES(last_id))",
+            (g.user["username"], merk(), merk()),
+        )
+        g.notif_sales = 0
+    except Exception:
+        log.exception("Gagal tandai notif sales")
 
 
 @app.get("/api/perubahan/kalender")
