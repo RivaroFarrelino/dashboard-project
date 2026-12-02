@@ -243,6 +243,7 @@ function renderTabel() {
   $('info-halaman').textContent = total ? `FPPP ${fmtAngka.format(awal)}–${fmtAngka.format(awal + grup.length - 1)} dari ${fmtAngka.format(total)}` : '';
   $('btn-prev').disabled = halaman <= 1;
   $('btn-next').disabled = halaman * ukuran >= total;
+  renderNomorHalaman(halaman, Math.max(1, Math.ceil(total / ukuran)));
   updatePilih();
   if (!grup.length) {
     if (total > 0) {
@@ -398,6 +399,31 @@ const bacaAngka = v => {
   const n = Number(String(v).replace(/[^0-9,-]/g, '').replace(',', '.'));
   return Number.isFinite(n) ? n : NaN;
 };
+
+function renderNomorHalaman(aktif, jumlah) {
+  const daftar = new Set([1, jumlah, aktif - 1, aktif, aktif + 1]);
+  if (aktif <= 3) [2, 3, 4].forEach(n => daftar.add(n));
+  if (aktif >= jumlah - 2) [jumlah - 1, jumlah - 2, jumlah - 3].forEach(n => daftar.add(n));
+  const urut = [...daftar].filter(n => n >= 1 && n <= jumlah).sort((a, b) => a - b);
+  let html = '';
+  urut.forEach((n, i) => {
+    if (i && n - urut[i - 1] > 1) html += '<span class="hal-titik">…</span>';
+    html += `<button type="button" class="hal-btn${n === aktif ? ' aktif' : ''}" data-hal="${n}" ${n === aktif ? 'aria-current="page"' : ''}>${fmtAngka.format(n)}</button>`;
+  });
+  $('hal-nomor').innerHTML = html;
+  $('hal-lompat').max = jumlah;
+  $('hal-lompat').placeholder = fmtAngka.format(aktif);
+  $('hal-lompat').closest('.hal-lompat').hidden = jumlah <= 7;
+}
+
+function keHalaman(n) {
+  const jumlah = state.data ? Math.max(1, Math.ceil(Number(state.data.total || 0) / Number(state.data.ukuran || 1))) : 1;
+  const tujuan = Math.min(Math.max(1, n), jumlah);
+  if (tujuan === state.halaman) return;
+  state.halaman = tujuan;
+  muat();
+  window.scrollTo({ top: 0 });
+}
 
 const konfirmasi = { rows: [], data: null, selesai: null };
 const PI_PER_KIRIM = 2;
@@ -676,8 +702,15 @@ document.addEventListener('DOMContentLoaded', () => {
     state.halaman = 1;
     muat();
   });
-  $('btn-prev').addEventListener('click', () => { state.halaman -= 1; muat(); window.scrollTo({ top: 0 }); });
-  $('btn-next').addEventListener('click', () => { state.halaman += 1; muat(); window.scrollTo({ top: 0 }); });
+  $('btn-prev').addEventListener('click', () => keHalaman(state.halaman - 1));
+  $('btn-next').addEventListener('click', () => keHalaman(state.halaman + 1));
+  $('hal-nomor').addEventListener('click', e => { const b = e.target.closest('[data-hal]'); if (b) keHalaman(Number(b.dataset.hal)); });
+  $('hal-lompat').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const n = parseInt(e.target.value, 10);
+    if (Number.isFinite(n)) keHalaman(n);
+    e.target.value = '';
+  });
   $('btn-tandai').addEventListener('click', () => aksiMassal(true));
   $('btn-batal').addEventListener('click', () => aksiMassal(false));
   document.querySelectorAll('[data-tutup-tagih]').forEach(b => b.addEventListener('click', () => tutupKonfirmasi(false)));
