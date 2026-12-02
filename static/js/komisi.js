@@ -101,13 +101,12 @@ function renderSummary() {
   }
   $('tbl-summary').innerHTML = `
     <thead><tr>
-      <th>Periode</th><th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Customer</th><th>Penerima</th><th>Jenis</th>
+      <th>SO</th><th>Kode Project</th><th>Nama Project</th><th>Customer</th><th>Penerima</th><th>Jenis</th>
       <th>Grup</th><th class="num">Kontrak</th><th class="num">DPP</th><th class="num">%</th><th class="num">Komisi</th>
       <th>Tgl Lunas</th><th>Status</th>
     </tr></thead>
     <tbody>${rows.map(r => `
       <tr>
-        <td>${bulan(r.periode)}${Number(r.terkunci) ? ' <span class="km-gembok" title="Closed">●</span>' : ''}</td>
         <td><b>${esc(r.so_no)}</b></td>
         <td>${teks(r.project_code)}</td>
         <td class="wrap">${teks(r.project_name)}</td>
