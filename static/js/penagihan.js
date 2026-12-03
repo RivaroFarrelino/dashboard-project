@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const state = { output: '', f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, kunciFp3: null, fp3: '', bandingFp3: null, status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
+const state = { output: '', f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, kunciFp3: null, fp3: 'ini', status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
 
 const kunci = r => `${r.so_no}|${r.line_no}`;
 
@@ -111,7 +111,6 @@ function kosongFp3() {
 }
 
 async function muatFp3(paksa = false) {
-  if (!state.fp3) return;
   const params = paramDasar();
   params.set('bulan', state.fp3);
   const kunci = params.toString();
@@ -139,8 +138,6 @@ async function muatBanding(paksa = false) {
   try {
     const r = await ambilJson(`/api/penagihan/banding?${params}`);
     if (kunciBanding !== state.kunciBanding) return;
-    state.bandingFp3 = r;
-    if (!state.fp3) renderFp3(r, 'Turun FP3');
     const pi = Number(r.nilai_pi || 0);
     const kontrak = Number(r.kontrak || 0);
     const pctK = kontrak ? pi / kontrak * 100 : 0;
@@ -155,8 +152,6 @@ async function muatBanding(paksa = false) {
     if (kunciBanding !== state.kunciBanding) return;
     console.warn('banding', e);
     state.kunciBanding = null;
-    state.bandingFp3 = null;
-    if (!state.fp3) kosongFp3();
     $('k-pk').textContent = '–';
     $('k-pk-rinci').innerHTML = '';
   }
@@ -165,9 +160,7 @@ async function muatBanding(paksa = false) {
 function gantiDasarFp3(v) {
   state.fp3 = v;
   try { localStorage.setItem('fp3_dasar', v); } catch (e) {}
-  if (v) muatFp3(true);
-  else if (state.bandingFp3) renderFp3(state.bandingFp3, 'Turun FP3');
-  else muatBanding(true);
+  muatFp3(true);
 }
 
 const FILTER_AWAL = { periode: 'semua' };
@@ -764,7 +757,7 @@ async function aksiMassal(tagih) {
 
 document.addEventListener('DOMContentLoaded', () => {
   let t = null;
-  try { state.fp3 = ['', 'ini', 'lalu'].includes(localStorage.getItem('fp3_dasar')) ? localStorage.getItem('fp3_dasar') : ''; } catch (e) { state.fp3 = ''; }
+  try { const v = localStorage.getItem('fp3_dasar'); state.fp3 = ['ini', 'lalu', 'tahun'].includes(v) ? v : 'ini'; } catch (e) { state.fp3 = 'ini'; }
   $('k-pf-dasar').value = state.fp3;
   $('k-pf-dasar').addEventListener('change', e => gantiDasarFp3(e.target.value));
   $('f-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.halaman = 1; muat(); }, 350); });
