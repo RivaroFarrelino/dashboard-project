@@ -785,6 +785,28 @@ def api_penagihan_banding():
     return jsonify(r)
 
 
+@app.get("/api/penagihan/fp3")
+def api_penagihan_fp3():
+    awal = date.today().replace(day=1)
+    if request.args.get("bulan") == "lalu":
+        awal = (awal - timedelta(days=1)).replace(day=1)
+    akhir = (awal + timedelta(days=32)).replace(day=1)
+    where, params = _filter_penagihan(request.args)
+    tagih = "(t.is_ticked = 1 OR " + PI_PENUH + ")"
+    r = db.query_one(
+        "SELECT COUNT(DISTINCT l.document_no) AS jml_so, COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS jml_fppp, "
+        "COUNT(*) AS jml, COALESCE(SUM(" + tagih + "), 0) AS jml_tagih, "
+        "COALESCE(SUM(l.line_amount), 0) AS nilai, COALESCE(SUM(IF(" + tagih + ", l.line_amount, 0)), 0) AS nilai_pi "
+        + FROM_PENAGIHAN + where
+        + "AND i.item_type = 'Inventory' AND " + ITEM_SIAP + " AND g.tgl_fg >= %s AND g.tgl_fg < %s",
+        params + [awal, akhir],
+    )
+    r["nilai_belum"] = (r["nilai"] or 0) - (r["nilai_pi"] or 0)
+    r["bulan"] = awal.strftime("%Y-%m")
+    app.logger.info("fp3 %s %s so=%s nilai=%s pi=%s", merk(), r["bulan"], r["jml_so"], r["nilai"], r["nilai_pi"])
+    return jsonify(r)
+
+
 def _proforma_so(so_list):
     if not so_list:
         return {}
