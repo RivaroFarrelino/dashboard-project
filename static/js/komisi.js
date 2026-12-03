@@ -353,7 +353,7 @@ async function bukaUbahSales(sales) {
           <td class="wrap">${teks(r.project_name)}</td>
           <td><span class="ubah-lama">${nilaiField('sales', r.nilai_lama)}</span> <span class="ubah-panah">→</span> <span class="ubah-baru">${nilaiField('sales', r.nilai_baru)}</span></td>
           <td class="num">${r.komisi ? kom(r.komisi.nilai_lama, r.komisi.pct_lama) : '<span class="muted">–</span>'}</td>
-          <td class="num">${r.komisi ? (r.komisi.penerima ? `<b>${angka(r.komisi.nilai_baru)}</b><div class="small muted">tetap ${esc(r.komisi.penerima)}</div>` : kom(r.komisi.nilai_baru, r.komisi.pct_baru)) : '<span class="muted">–</span>'}</td>
+          <td class="num">${r.komisi ? (r.komisi.penerima ? `<b>${angka(r.komisi.nilai_baru)}</b><div class="small muted">dari ${esc(r.komisi.penerima)}</div>` : kom(r.komisi.nilai_baru, r.komisi.pct_baru)) : '<span class="muted">–</span>'}</td>
           <td class="num">${selisih(r.komisi)}</td>
           <td>${sumberField(r)}</td>
         </tr>`).join('')}
