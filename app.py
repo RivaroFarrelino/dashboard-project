@@ -787,10 +787,15 @@ def api_penagihan_banding():
 
 @app.get("/api/penagihan/fp3")
 def api_penagihan_fp3():
+    dasar = request.args.get("bulan", "ini")
     awal = date.today().replace(day=1)
-    if request.args.get("bulan") == "lalu":
-        awal = (awal - timedelta(days=1)).replace(day=1)
-    akhir = (awal + timedelta(days=32)).replace(day=1)
+    if dasar == "tahun":
+        awal = awal.replace(month=1)
+        akhir = date(awal.year + 1, 1, 1)
+    else:
+        if dasar == "lalu":
+            awal = (awal - timedelta(days=1)).replace(day=1)
+        akhir = (awal + timedelta(days=32)).replace(day=1)
     where, params = _filter_penagihan(request.args)
     tagih = "(t.is_ticked = 1 OR " + PI_PENUH + ")"
     r = db.query_one(
@@ -802,8 +807,8 @@ def api_penagihan_fp3():
         params + [awal, akhir],
     )
     r["nilai_belum"] = (r["nilai"] or 0) - (r["nilai_pi"] or 0)
-    r["bulan"] = awal.strftime("%Y-%m")
-    app.logger.info("fp3 %s %s so=%s nilai=%s pi=%s", merk(), r["bulan"], r["jml_so"], r["nilai"], r["nilai_pi"])
+    r["bulan"] = dasar
+    app.logger.info("fp3 %s %s %s so=%s nilai=%s pi=%s", merk(), dasar, awal, r["jml_so"], r["nilai"], r["nilai_pi"])
     return jsonify(r)
 
 
