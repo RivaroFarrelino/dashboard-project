@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const state = { output: '', f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
+const state = { output: '', f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, kunciFp3: null, fp3: '', bandingFp3: null, status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
 
 const kunci = r => `${r.so_no}|${r.line_no}`;
 
@@ -87,24 +87,61 @@ function renderRingkas() {
   $('k-belum-sub').innerHTML = `Nilai ${ringkas(nilai - nt)}`;
 }
 
+function paramDasar() {
+  return new URLSearchParams({ q: $('f-cari').value.trim(), periode: state.f.periode, progres: state.f.progres.join(','), kontrak: state.f.kontrak.join(',') });
+}
+
+function renderFp3(r, labelNilai) {
+  const nilai = Number(r.nilai || 0), pi = Number(r.nilai_pi || 0);
+  const pct = nilai ? pi / nilai * 100 : 0;
+  $('k-pf').textContent = persen(pct);
+  $('k-pf-bar').style.width = `${Math.min(100, pct)}%`;
+  $('k-pf-rinci').innerHTML = `
+    <dt>${labelNilai}</dt><dd><b>${ringkas(nilai)}</b></dd>
+    <dt></dt><dd>${fmtAngka.format(Number(r.jml_so || 0))} SO · ${fmtAngka.format(Number(r.jml_fppp || 0))} FPPP</dd>
+    <dt>Proforma</dt><dd><b>${ringkas(pi)}</b></dd>
+    <dt>Belum di-PI</dt><dd><b>${ringkas(Number(r.nilai_belum || 0))}</b></dd>
+    <dt>Item ditagih</dt><dd>${fmtAngka.format(Number(r.jml_tagih || 0))} / ${fmtAngka.format(Number(r.jml || 0))} item</dd>`;
+}
+
+function kosongFp3() {
+  $('k-pf').textContent = '–';
+  $('k-pf-bar').style.width = '0%';
+  $('k-pf-rinci').innerHTML = '';
+}
+
+async function muatFp3(paksa = false) {
+  if (!state.fp3) return;
+  const params = paramDasar();
+  params.set('bulan', state.fp3);
+  const kunci = params.toString();
+  if (!paksa && kunci === state.kunciFp3) return;
+  state.kunciFp3 = kunci;
+  $('k-pf').textContent = '…';
+  try {
+    const r = await ambilJson(`/api/penagihan/fp3?${params}`);
+    if (kunci !== state.kunciFp3) return;
+    renderFp3(r, 'Masuk FG');
+  } catch (e) {
+    if (kunci !== state.kunciFp3) return;
+    console.warn('fp3', e);
+    state.kunciFp3 = null;
+    kosongFp3();
+  }
+}
+
 async function muatBanding(paksa = false) {
-  const params = new URLSearchParams({ q: $('f-cari').value.trim(), periode: state.f.periode, progres: state.f.progres.join(','), kontrak: state.f.kontrak.join(',') });
+  muatFp3(paksa);
+  const params = paramDasar();
   const kunciBanding = params.toString();
   if (!paksa && kunciBanding === state.kunciBanding) return;
   state.kunciBanding = kunciBanding;
   try {
     const r = await ambilJson(`/api/penagihan/banding?${params}`);
     if (kunciBanding !== state.kunciBanding) return;
-    const nilai = Number(r.nilai || 0), pi = Number(r.nilai_pi || 0);
-    const pct = nilai ? pi / nilai * 100 : 0;
-    $('k-pf').textContent = persen(pct);
-    $('k-pf-bar').style.width = `${Math.min(100, pct)}%`;
-    $('k-pf-rinci').innerHTML = `
-      <dt>Turun FP3</dt><dd><b>${ringkas(nilai)}</b></dd>
-      <dt></dt><dd>${fmtAngka.format(Number(r.jml_so || 0))} SO · ${fmtAngka.format(Number(r.jml_fppp || 0))} FPPP</dd>
-      <dt>Proforma</dt><dd><b>${ringkas(pi)}</b></dd>
-      <dt>Belum di-PI</dt><dd><b>${ringkas(Number(r.nilai_belum || 0))}</b></dd>
-      <dt>Item ditagih</dt><dd>${fmtAngka.format(Number(r.jml_tagih || 0))} / ${fmtAngka.format(Number(r.jml || 0))} item</dd>`;
+    state.bandingFp3 = r;
+    if (!state.fp3) renderFp3(r, 'Turun FP3');
+    const pi = Number(r.nilai_pi || 0);
     const kontrak = Number(r.kontrak || 0);
     const pctK = kontrak ? pi / kontrak * 100 : 0;
     $('k-pk').textContent = persen(pctK);
@@ -116,12 +153,21 @@ async function muatBanding(paksa = false) {
       <dt>Belum di-PI</dt><dd><b>${ringkas(Number(r.kontrak_belum || 0))}</b></dd>`;
   } catch (e) {
     if (kunciBanding !== state.kunciBanding) return;
+    console.warn('banding', e);
     state.kunciBanding = null;
-    $('k-pf').textContent = '–';
-    $('k-pf-rinci').innerHTML = '';
+    state.bandingFp3 = null;
+    if (!state.fp3) kosongFp3();
     $('k-pk').textContent = '–';
     $('k-pk-rinci').innerHTML = '';
   }
+}
+
+function gantiDasarFp3(v) {
+  state.fp3 = v;
+  try { localStorage.setItem('fp3_dasar', v); } catch (e) {}
+  if (v) muatFp3(true);
+  else if (state.bandingFp3) renderFp3(state.bandingFp3, 'Turun FP3');
+  else muatBanding(true);
 }
 
 const FILTER_AWAL = { periode: 'semua' };
@@ -718,6 +764,9 @@ async function aksiMassal(tagih) {
 
 document.addEventListener('DOMContentLoaded', () => {
   let t = null;
+  try { state.fp3 = ['', 'ini', 'lalu'].includes(localStorage.getItem('fp3_dasar')) ? localStorage.getItem('fp3_dasar') : ''; } catch (e) { state.fp3 = ''; }
+  $('k-pf-dasar').value = state.fp3;
+  $('k-pf-dasar').addEventListener('change', e => gantiDasarFp3(e.target.value));
   $('f-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.halaman = 1; muat(); }, 350); });
   $('btn-filter').addEventListener('click', bukaLaci);
   $('f-aktif').addEventListener('click', e => {
