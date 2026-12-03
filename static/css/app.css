@@ -291,6 +291,8 @@ tr.redup td { color: var(--muted); }
 .select-wrap.inline select { height: 34px; min-width: 170px; font-size: 13px; }
 .kpi-grid.kpi-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
 .kpi-grid.kpi-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.kpi-label-pilih { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kpi-label-pilih select { border: 1px solid var(--border); border-radius: 8px; height: 26px; padding: 0 6px; font: inherit; font-size: 12px; color: var(--text); background-color: var(--surface); cursor: pointer; max-width: 60%; }
 .kpi-rinci { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12px; }
 .kpi-rinci dt { color: var(--muted); }
 .kpi-rinci dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
