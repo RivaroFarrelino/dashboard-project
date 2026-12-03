@@ -328,7 +328,7 @@ def api_project(kode):
         )
     }
     for r in db.query(
-        "SELECT so_no, jenis, pct, nilai FROM app_komisi WHERE brand = %s AND project_code = %s AND terkunci = 1",
+        "SELECT so_no, jenis, pct, nilai FROM app_komisi WHERE brand = %s AND project_code = %s",
         (merk(), kode),
     ):
         k = komisi.setdefault(r["so_no"], {})
@@ -470,8 +470,8 @@ def api_omzet_bulan():
     sales = _sales_arg(request.args)
     rows = db.query(
         "SELECT o.bulan, SUM(o.nilai) AS omzet, COUNT(*) AS jml "
-        "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no "
-        "WHERE h.brand = %s" + (" AND h.sales_dim5 = %s" if sales else "") + " GROUP BY o.bulan ORDER BY o.bulan",
+        "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no LEFT JOIN app_so_sales_omzet m ON m.so_no = o.so_no "
+        "WHERE h.brand = %s" + (" AND COALESCE(m.sales, h.sales_dim5) = %s" if sales else "") + " GROUP BY o.bulan ORDER BY o.bulan",
         (merk(), sales) if sales else (merk(),),
     )
     return jsonify(rows)
@@ -493,13 +493,13 @@ def api_omzet():
     if (sampai - dari).days > 366 * 3:
         return jsonify(pesan="Periode maksimal 3 tahun."), 400
     sales = _sales_arg(a)
-    filter_sales = " AND h.sales_dim5 = %s" if sales else ""
+    filter_sales = " AND COALESCE(m.sales, h.sales_dim5) = %s" if sales else ""
     p_sales = [sales] if sales else []
     events = db.query(
         "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai, h.sell_to_customer_name AS customer, h.project_code, "
-        "h.project_name, h.contract_amount AS kontrak, h.sales_dim5 AS sales, h.arsitek_dim7 AS arsitek, "
+        "h.project_name, h.contract_amount AS kontrak, COALESCE(m.sales, h.sales_dim5) AS sales, h.arsitek_dim7 AS arsitek, "
         "h.kontraktor_dim8 AS kontraktor, h.pmsm_dim6 AS pmsm "
-        "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no "
+        "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no LEFT JOIN app_so_sales_omzet m ON m.so_no = o.so_no "
         "WHERE h.brand = %s" + filter_sales + " AND o.so_no IN (SELECT x.so_no FROM v_omzet x WHERE x.tanggal BETWEEN %s AND %s) "
         "ORDER BY o.so_no, o.omzet_ke",
         [merk()] + p_sales + [dari, sampai],
@@ -1785,11 +1785,24 @@ def api_perubahan_sales():
             [merk()] + bagian,
         ):
             catat.setdefault(u["so_no"], []).append(u)
+    kunci_komisi = {}
+    for i in range(0, len(so), 500):
+        bagian = so[i:i + 500]
+        for k in db.query(
+            "SELECT so_no, penerima, pct, nilai FROM app_komisi WHERE brand = %s AND jenis = 'INDIVIDU' AND so_no IN ("
+            + ", ".join(["%s"] * len(bagian)) + ")",
+            [merk()] + bagian,
+        ):
+            kunci_komisi[k["so_no"]] = k
     for r in rows:
         cocok = [u for u in catat.get(r["so_no"], [])
                  if u["penerima_lama"] == r["nilai_lama"] and u["penerima_baru"] == r["nilai_baru"] and u["dicatat_pada"] >= r["waktu"] - timedelta(minutes=1)]
         u = cocok[0] if cocok else None
         r["komisi"] = {k: u[k] for k in ("pct_lama", "nilai_lama", "pct_baru", "nilai_baru")} if u else None
+        if not u and r["so_no"] in kunci_komisi:
+            k = kunci_komisi[r["so_no"]]
+            r["komisi"] = {"pct_lama": k["pct"], "nilai_lama": k["nilai"], "pct_baru": k["pct"], "nilai_baru": k["nilai"],
+                           "penerima": k["penerima"]}
         r.pop("waktu", None)
     return jsonify(rows=rows, dari=dari, sampai=sampai)
 
@@ -1825,7 +1838,7 @@ def _segarkan_komisi(paksa=False):
         "SELECT DATE_FORMAT(MAX(finished_at), '%%Y-%%m-%%d %%H:%%i:%%s') AS t FROM app_sync_log WHERE brand = %s AND status = 'OK'",
         (merk(),),
     ) or {}
-    tanda = f"{sync.get('t') or '-'}|p2"
+    tanda = f"{sync.get('t') or '-'}|p3"
 
     def masih_segar():
         stamp = db.query_one(
@@ -1848,12 +1861,28 @@ def _segarkan_komisi(paksa=False):
             "h.sell_to_customer_name AS customer "
             "FROM v_komisi_so k JOIN bc_sales_header h ON h.no = k.so_no "
             "WHERE h.brand = %s AND k.is_closed = 1 AND k.tanggal_keluar_komisi IS NOT NULL "
-            "AND (k.nilai_komisi IS NOT NULL OR k.nilai_tim IS NOT NULL) "
             "AND NOT EXISTS (SELECT 1 FROM app_komisi a WHERE a.so_no = k.so_no AND a.terkunci = 1)",
             (merk(),),
         )
+        lama = {}
+        for r in db.query(
+            "SELECT so_no, jenis, penerima, project_code, project_name, customer, sales, kontrak, dpp, grup, pct, nilai, "
+            "bulan_omzet, lunas_date FROM app_komisi WHERE brand = %s AND terkunci = 0", (merk(),),
+        ):
+            lama.setdefault(r["so_no"], []).append(r)
         isi = []
+        ubah = []
         for r in rows:
+            if r["so_no"] in lama:
+                for l in lama[r["so_no"]]:
+                    bulan_lunas = l["lunas_date"].strftime("%Y-%m")
+                    periode = bulan_lunas if not ada_closing and bulan_lunas < buka else buka
+                    isi.append((l["so_no"], l["jenis"], l["penerima"], merk(), periode, l["project_code"], l["project_name"],
+                                l["customer"], l["sales"], l["kontrak"], l["dpp"], l["grup"], l["pct"], l["nilai"],
+                                l["bulan_omzet"], l["lunas_date"]))
+                continue
+            if r["nilai_komisi"] is None and r["nilai_tim"] is None:
+                continue
             bulan_lunas = r["lunas"].strftime("%Y-%m")
             periode = bulan_lunas if not ada_closing and bulan_lunas < buka else buka
             dasar = (r["so_no"], merk(), periode, r["project_code"], r["project_name"], r["customer"], r["sales"],
@@ -1862,13 +1891,6 @@ def _segarkan_komisi(paksa=False):
                 isi.append(dasar[:1] + ("INDIVIDU", r["sales"]) + dasar[1:9] + (r["grup"], r["pct_komisi"], r["nilai_komisi"]) + dasar[9:])
             if r["nilai_tim"] is not None:
                 isi.append(dasar[:1] + ("TIM", r["manager_tim"]) + dasar[1:9] + (r["grup_tim"], r["pct_tim"], r["nilai_tim"]) + dasar[9:])
-        lama = {(r["so_no"], r["jenis"]): r for r in db.query(
-            "SELECT so_no, jenis, penerima, pct, nilai FROM app_komisi WHERE brand = %s AND terkunci = 0", (merk(),))}
-        ubah = []
-        for x in isi:
-            l = lama.get((x[0], x[1]))
-            if l and (l["penerima"] or "") != (x[2] or ""):
-                ubah.append((merk(), x[0], x[1], l["penerima"], l["pct"], l["nilai"], x[2], x[12], x[13]))
         conn = db.get_db()
         conn.begin()
         try:
