@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const state = { bulan: [], dari: '', sampai: '', sales: '', rows: [], sales_list: [], satuBulan: false, closing: null, noMuat: 0, noSeri: 0, tahun: null, noAkm: 0 };
+const state = { bulan: [], dari: '', sampai: '', sales: '', rows: [], sales_list: [], satuBulan: false, closing: null, noMuat: 0, noSeri: 0 };
 
 function tampilPesan(t) {
   $('pesan').textContent = t;
@@ -124,7 +124,7 @@ async function muat(seriBaru = false) {
     if (seriBaru) await muatSeri();
     if (no !== state.noMuat) return;
     const bl = state.sampai.slice(0, 7);
-    if (seriBaru || state.akmBulan !== bl) { state.akmBulan = bl; state.tahun = Number(bl.slice(0, 4)); muatAkumulasi(); }
+    if (seriBaru || state.osBulan !== bl) { state.osBulan = bl; os.set(bl, state.sales); }
     renderKpiDasar();
     renderChart();
     const p = new URLSearchParams({ dari: state.dari, sampai: state.sampai });
@@ -208,7 +208,7 @@ function renderChart() {
   const el = $('chart-bulan');
   const bDari = state.dari.slice(0, 7), bSampai = state.sampai.slice(0, 7);
   const seri = deretBulan(bSampai, 12).map(b => ({ bulan: b, nilai: nilaiBulan(b) }));
-  const W = Math.max(480, Math.round(el.clientWidth || 640)), H = 240, padL = 52, padR = 8, padT = 12, padB = 28;
+  const W = 640, H = 240, padL = 52, padR = 8, padT = 12, padB = 28;
   const maks = Math.max(...seri.map(s => s.nilai), 1);
   const min = Math.min(...seri.map(s => s.nilai), 0);
   const skala = v => padT + (maks - v) / (maks - min) * (H - padT - padB);
@@ -260,108 +260,42 @@ function renderChart() {
   });
 }
 
-const SVG_KUNCI = '<svg class="kunci-ikon" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-const SVG_CEK = '<svg class="cek-ikon" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+let os = null;
 
-async function muatAkumulasi() {
-  const no = ++state.noAkm;
-  const tahun = state.tahun || new Date().getFullYear();
-  $('akm-tahun').textContent = tahun;
-  $('akm').classList.add('memuat');
+async function muatClosing() {
   try {
-    const p = new URLSearchParams({ tahun });
-    if (state.sales) p.set('sales', state.sales);
-    const d = await ambilJson(`/api/omzet/akumulasi?${p}`);
-    if (no !== state.noAkm) return;
-    state.akm = d;
-    const ada = new Set(d.rows.flatMap(r => r.bulan.map(x => x.bulan)));
-    if (!state.akmBulan || !state.akmBulan.startsWith(String(tahun)) || !ada.has(state.akmBulan)) {
-      const urut = [...ada].sort();
-      state.akmBulan = urut.length ? urut[urut.length - 1] : `${tahun}-01`;
-    }
-    renderAkumulasi();
+    const c = await ambilJson('/api/omzet/closing');
+    state.closing = c;
+    $('om-closing').hidden = !c.aktif;
+    $('om-tutup').textContent = `Closing ${bulanPanjang(c.bulan)}`;
+    $('om-tutup').disabled = !c.bisa;
+    const t = c.terakhir;
+    $('om-closing-info').innerHTML = t
+      ? `Terakhir ${esc(bulanPanjang(t.bulan))} · ${esc(t.closed_by)} · <button type="button" class="km-link" id="om-buka">Buka lagi</button>`
+      : '';
   } catch (e) {
-    if (no !== state.noAkm) return;
-    $('akm').innerHTML = `<div class="loading">${esc(e.message)}</div>`;
-  } finally {
-    if (no === state.noAkm) $('akm').classList.remove('memuat');
+    $('om-closing').hidden = true;
   }
 }
 
-function renderClosing() {
-  const d = state.akm;
-  const el = $('om-closing');
-  const b = state.akmBulan;
-  const c = d && d.tutup[b];
-  const bisa = d && d.aktif && b < d.bulan_ini && d.rows.some(r => r.bulan.some(x => x.bulan === b));
-  if (!d || !d.aktif || (!c && !bisa)) { el.hidden = true; el.innerHTML = ''; return; }
-  el.hidden = false;
-  el.innerHTML = c
-    ? `<span class="muted">${SVG_KUNCI}Closed · ${esc(c.oleh || '')}${c.pada ? ` · ${tanggal(c.pada)}` : ''}</span><button type="button" class="km-link" id="om-buka">Buka lagi</button>`
-    : `<button type="button" class="btn-sm" id="om-tutup">Closing ${esc(bulanPanjang(b))}</button>`;
-}
-
 async function aksiClosing(buka) {
-  const b = state.akmBulan;
+  const c = state.closing;
+  if (!c) return;
+  const b = buka ? c.terakhir.bulan : c.bulan;
   const tanya = buka
     ? `Buka lagi closing omzet ${bulanPanjang(b)}? Persen komisi bulan ini kembali ikut akumulasi berjalan.`
     : `Closing omzet ${bulanPanjang(b)}? Achieve dan persen komisi semua SO dengan omzet di bulan ini akan dikunci.`;
   if (!confirm(tanya)) return;
-  const tombol = $(buka ? 'om-buka' : 'om-tutup');
-  if (tombol) tombol.disabled = true;
+  $('om-tutup').disabled = true;
   try {
     await kirimJson(buka ? '/api/omzet/closing/batal' : '/api/omzet/closing', { bulan: b });
-    await muatAkumulasi();
+    await muatClosing();
+    os.segarkan();
     muat();
   } catch (e) {
     tampilPesan(e.message);
-    if (tombol) tombol.disabled = false;
+    muatClosing();
   }
-}
-
-function renderAkumulasi() {
-  const d = state.akm;
-  const pilih = state.akmBulan;
-  const total = b => d.rows.reduce((a, r) => { const x = r.bulan.find(y => y.bulan === b); return a + (x ? Number(x.omzet) : 0); }, 0);
-  $('akm-bulan').innerHTML = Array.from({ length: 12 }, (_, i) => {
-    const b = `${d.tahun}-${String(i + 1).padStart(2, '0')}`;
-    const isi = d.rows.some(r => r.bulan.some(x => x.bulan === b));
-    return `<button type="button" role="tab" class="akm-chip${b === pilih ? ' aktif' : ''}" data-bulan="${b}" aria-selected="${b === pilih}"${isi ? '' : ' disabled'}>
-      ${NAMA_BULAN[i]}${d.tutup[b] ? SVG_KUNCI : ''}</button>`;
-  }).join('');
-  renderClosing();
-  const list = d.rows.map(r => ({ r, x: r.bulan.find(y => y.bulan === pilih) })).filter(o => o.x)
-    .sort((a, b) => Number(b.x.omzet) - Number(a.x.omzet));
-  if (!list.length) {
-    $('akm').innerHTML = `<div class="loading">Tidak ada omzet di ${esc(bulanPanjang(pilih))}.</div>`;
-    return;
-  }
-  const maks = Math.max(...list.map(o => Math.max(Number(o.x.omzet), Number(o.r.batas_omzet || 0))), 1);
-  const bergrup = list.filter(o => o.r.grup);
-  const capai = bergrup.filter(o => o.x.achieve).length;
-  $('akm').innerHTML = `
-    <div class="akm-ringkas">
-      <span>Total <b>${angka(total(pilih))}</b></span>
-      <span>Sales <b>${fmtAngka.format(list.length)}</b></span>
-      <span>Achieve <b>${fmtAngka.format(capai)}</b> dari ${fmtAngka.format(bergrup.length)}</span>
-    </div>
-    <div class="akm-list">${list.map(({ r, x }) => {
-      const om = Number(x.omzet);
-      const batas = Number(r.batas_omzet || 0);
-      const pct = batas ? om / batas * 100 : null;
-      return `
-      <div class="akm-row${x.achieve ? ' ach' : ''}">
-        <div class="akm-nama"><b title="${esc(r.sales || '')}">${teks(r.sales)}</b><small>${r.grup ? esc(r.grup) : 'Tanpa grup'}</small></div>
-        <div class="akm-track">
-          <span class="akm-isi" style="width:${Math.max(0, om) / maks * 100}%"></span>
-          ${batas ? `<span class="akm-batas" style="left:${batas / maks * 100}%" title="Batas ${fmtAngka.format(batas)}"></span>` : ''}
-        </div>
-        <div class="akm-nilai">
-          <b class="${om < 0 ? 'neg' : ''}">${angka(om)}</b>
-          <small>${x.achieve ? `<span class="akm-ok">${SVG_CEK}Achieve</span>` : pct === null ? '' : `${fmtPersen.format(pct)}% dari ${angka(batas)}`}</small>
-        </div>
-      </div>`;
-    }).join('')}</div>`;
 }
 
 function barisCocok(r, q) {
@@ -513,8 +447,7 @@ function unduhCsv() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  let tr = null;
-  window.addEventListener('resize', () => { bekukanKolom(); clearTimeout(tr); tr = setTimeout(renderChart, 150); });
+  window.addEventListener('resize', () => bekukanKolom());
   let t = null;
   $('cari-omzet').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { renderTabel(); renderPerubahan(); }, 150); });
   $('unduh-csv').addEventListener('click', unduhCsv);
@@ -529,21 +462,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (validTgl(d) && validTgl(s2)) setRentang(d, s2);
     else isiKontrol();
   }));
-  $('om-closing').addEventListener('click', e => {
-    if (e.target.id === 'om-tutup') aksiClosing(false);
-    if (e.target.id === 'om-buka') aksiClosing(true);
-  });
-  $('akm-bulan').addEventListener('click', e => {
-    const c = e.target.closest('[data-bulan]');
-    if (!c || c.disabled || !state.akm) return;
-    state.akmBulan = c.dataset.bulan;
-    renderAkumulasi();
-  });
-  $('akm-mundur').addEventListener('click', () => { state.tahun = (state.tahun || new Date().getFullYear()) - 1; state.akmBulan = `${state.tahun}-12`; muatAkumulasi(); });
-  $('akm-maju').addEventListener('click', () => { state.tahun = (state.tahun || new Date().getFullYear()) + 1; state.akmBulan = `${state.tahun}-01`; muatAkumulasi(); });
+  $('om-tutup').addEventListener('click', () => aksiClosing(false));
+  $('om-closing-info').addEventListener('click', e => { if (e.target.id === 'om-buka') aksiClosing(true); });
   $('f-sales').addEventListener('change', e => {
     state.sales = e.target.value;
     muat(true);
   });
+  os = OmzetSales($('os-omzet'));
+  muatClosing();
   init();
 });
