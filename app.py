@@ -4,6 +4,7 @@ import math
 import os
 import re
 import secrets
+import time
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from urllib import error as urlerror, request as urlrequest
@@ -576,27 +577,69 @@ FPPP_NO = (
     + f"), '/', SUBSTRING({FPPP_KODE}, 4, 2), '/20', SUBSTRING({FPPP_KODE}, 2, 2)), {FPPP_KODE})"
 )
 UKURAN_HALAMAN_SO = 25
-UKURAN_HALAMAN_FPPP = 30
 FG_COND = (
     "l.brand = %s AND l.type = 'Item' AND l.item_no NOT LIKE 'SO-%%' "
     "AND COALESCE(l.parent_item_no, l.item_no) = l.item_no AND l.line_amount <> 0"
 )
-FPPP_STAT = (
-    "(SELECT l.document_no AS so_no, " + FPPP_KODE + " AS fk, COUNT(*) AS n, "
-    "SUM(COALESCE(g.qty_fg, 0) >= l.quantity) AS n_ok, MAX(g.tgl_fg) AS tgl "
-    "FROM bc_sales_line l LEFT JOIN app_calc_item_fg g ON g.item_no = l.item_no "
-    "WHERE " + FG_COND + " GROUP BY l.document_no, fk) f"
-)
-FROM_PENAGIHAN = (
-    "FROM bc_sales_line l "
-    "JOIN bc_sales_header h ON h.no = l.document_no "
-    "LEFT JOIN app_calc_item_output o ON o.item_no = l.item_no "
-    "LEFT JOIN app_calc_item_fg g ON g.item_no = l.item_no "
-    "LEFT JOIN app_fg_tagih t ON t.so_no = l.document_no AND t.line_no = l.line_no "
-    "LEFT JOIN bc_item i ON i.no = l.item_no "
-    "LEFT JOIN app_fg_tarik tr ON tr.so_no = l.document_no AND tr.line_no = l.line_no "
-    "JOIN " + FPPP_STAT + " ON f.so_no = l.document_no AND f.fk = " + FPPP_KODE + " "
-)
+
+
+def _fppp_stat(sisip=""):
+    return (
+        "(SELECT l.document_no AS so_no, " + FPPP_KODE + " AS fk, COUNT(*) AS n, "
+        "SUM(COALESCE(g.qty_fg, 0) >= l.quantity) AS n_ok, MAX(g.tgl_fg) AS tgl "
+        "FROM bc_sales_line l LEFT JOIN app_calc_item_fg g ON g.item_no = l.item_no "
+        "WHERE " + FG_COND + sisip + " GROUP BY l.document_no, fk) f"
+    )
+
+
+def _from_penagihan(sisip=""):
+    return (
+        "FROM bc_sales_line l "
+        "JOIN bc_sales_header h ON h.no = l.document_no "
+        "LEFT JOIN app_calc_item_output o ON o.item_no = l.item_no "
+        "LEFT JOIN app_calc_item_fg g ON g.item_no = l.item_no "
+        "LEFT JOIN app_fg_tagih t ON t.so_no = l.document_no AND t.line_no = l.line_no "
+        "LEFT JOIN bc_item i ON i.no = l.item_no "
+        "LEFT JOIN app_fg_tarik tr ON tr.so_no = l.document_no AND tr.line_no = l.line_no "
+        "JOIN " + _fppp_stat(sisip) + " ON f.so_no = l.document_no AND f.fk = " + FPPP_KODE + " "
+    )
+
+
+FROM_PENAGIHAN = _from_penagihan()
+MAKS_SO_CARI = 2000
+_CACHE_CARI = {}
+
+
+def _so_cari(q):
+    kunci = (merk(), q.lower())
+    simpan = _CACHE_CARI.get(kunci)
+    if simpan and time.monotonic() - simpan[0] < 60:
+        return simpan[1]
+    like = f"%{q}%"
+    kond = (
+        "h.no LIKE %s OR h.project_code LIKE %s OR h.project_name LIKE %s OR h.sell_to_customer_name LIKE %s "
+        "OR h.external_document_no LIKE %s OR l.item_no LIKE %s OR l.fppp_no LIKE %s OR o.prod_order_no LIKE %s "
+        "OR i.kode_opening LIKE %s OR i.kode_unit LIKE %s"
+    )
+    n = 10
+    if "/" in q or "fppp" in q.lower():
+        kond += " OR " + FPPP_NO + " LIKE %s"
+        n += 1
+    mulai = time.monotonic()
+    rows = db.query(
+        "SELECT DISTINCT l.document_no AS so FROM bc_sales_line l "
+        "JOIN bc_sales_header h ON h.no = l.document_no "
+        "LEFT JOIN bc_item i ON i.no = l.item_no "
+        "LEFT JOIN app_calc_item_output o ON o.item_no = l.item_no "
+        "WHERE " + FG_COND + " AND (" + kond + ") LIMIT %s",
+        [merk()] + [like] * n + [MAKS_SO_CARI + 1],
+    )
+    hasil = None if len(rows) > MAKS_SO_CARI else [r["so"] for r in rows]
+    log.info("cari fg %s q=%r so=%s %.0fms", merk(), q, "banyak" if hasil is None else len(hasil), (time.monotonic() - mulai) * 1000)
+    if len(_CACHE_CARI) > 200:
+        _CACHE_CARI.clear()
+    _CACHE_CARI[kunci] = (time.monotonic(), hasil)
+    return hasil
 PI_PENUH = "(h.contract_amount > 0 AND COALESCE(h.proforma_amount_created, 0) >= h.contract_amount - 1)"
 ITEM_SIAP = "COALESCE(g.qty_fg, 0) >= l.quantity"
 FILTER_STATUS = {
@@ -621,8 +664,18 @@ KELAS_OUTPUT = (
 
 def _filter_penagihan(args):
     periode = args.get("periode", "semua")
+    q = args.get("q", "").strip()[:100]
+    so_cari = _so_cari(q) if q else None
+    frm = FROM_PENAGIHAN
     where = "WHERE " + FG_COND + " "
     params = [merk(), merk()]
+    if so_cari is not None:
+        if not so_cari:
+            return frm, where + "AND 1 = 0 ", params
+        tanda = " AND l.document_no IN (" + ", ".join(["%s"] * len(so_cari)) + ")"
+        frm = _from_penagihan(tanda)
+        where += tanda[1:] + " "
+        params = [merk()] + so_cari + [merk()] + so_cari
     sejak = None
     if periode in PERIODE_HARI:
         sejak = date.today() - timedelta(days=PERIODE_HARI[periode])
@@ -633,7 +686,6 @@ def _filter_penagihan(args):
     if sejak:
         where += "AND " + TGL_SO + " >= %s "
         params.append(sejak)
-    q = args.get("q", "").strip()[:100]
     if q:
         like = f"%{q}%"
         where += (
@@ -657,7 +709,7 @@ def _filter_penagihan(args):
             + " OR ".join(PERSEN[p] for p in kontrak) + ") "
         )
         params.append(merk())
-    return where, params
+    return frm, where, params
 
 
 @app.get("/penagihan-fg")
@@ -667,7 +719,8 @@ def page_penagihan():
 
 @app.get("/api/penagihan")
 def api_penagihan():
-    where, params = _filter_penagihan(request.args)
+    mulai = time.monotonic()
+    frm, where, params = _filter_penagihan(request.args)
     status = request.args.get("status", "belum")
     if status not in FILTER_STATUS:
         status = "belum"
@@ -675,18 +728,16 @@ def api_penagihan():
     jml_output = None
     ringan = request.args.get("ringan") == "1"
     if status == "belum" and request.args.get("hitung") != "1" and not ringan:
-        jml_output = {r["k"]: int(r["n"]) for r in db.query(
-            "SELECT " + KELAS_OUTPUT + " AS k, COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS n "
-            + FROM_PENAGIHAN + where + filter_status + "GROUP BY k",
+        jml_output = {r["k"] or "": int(r["n"]) for r in db.query(
+            "SELECT " + KELAS_OUTPUT + " AS k, COUNT(DISTINCT l.document_no) AS n "
+            + frm + where + filter_status + "GROUP BY k WITH ROLLUP",
             params,
         )}
     output = request.args.get("output", "")
     if status == "belum" and output in OUTPUT_FPPP:
         filter_status += "AND " + OUTPUT_FPPP[output] + " "
     if request.args.get("hitung") == "1":
-        n = db.query_one(
-            "SELECT COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS n " + FROM_PENAGIHAN + where + filter_status, params,
-        )["n"]
+        n = db.query_one("SELECT COUNT(DISTINCT l.document_no) AS n " + frm + where + filter_status, params)["n"]
         return jsonify(total=n)
     try:
         halaman = max(1, int(request.args.get("halaman", "1")))
@@ -697,18 +748,17 @@ def api_penagihan():
         "COALESCE(SUM(t.is_ticked = 1 OR " + PI_PENUH + "), 0) AS jml_tagih, "
         "COALESCE(SUM(IF(t.is_ticked = 1 OR " + PI_PENUH + ", l.line_amount, 0)), 0) AS nilai_tagih, "
         "COALESCE(SUM(IF(t.is_ticked = 1, t.nilai_tagih, 0)), 0) AS nominal_tagih "
-        + FROM_PENAGIHAN + where + FILTER_SIAP,
+        + frm + where + FILTER_SIAP,
         params,
     )
-    fp_page = db.query(
-        "SELECT l.document_no AS so_no, " + FPPP_KODE + " AS fk, MAX(f.tgl) AS tgl, COUNT(*) OVER () AS total "
-        + FROM_PENAGIHAN + where + filter_status
-        + "GROUP BY l.document_no, fk ORDER BY tgl DESC, so_no DESC, fk LIMIT %s OFFSET %s",
-        params + [UKURAN_HALAMAN_FPPP, (halaman - 1) * UKURAN_HALAMAN_FPPP],
+    so_page = db.query(
+        "SELECT l.document_no AS so_no, MAX(f.tgl) AS tgl, COUNT(*) OVER () AS total "
+        + frm + where + filter_status
+        + "GROUP BY l.document_no ORDER BY tgl DESC, so_no DESC LIMIT %s OFFSET %s",
+        params + [UKURAN_HALAMAN_SO, (halaman - 1) * UKURAN_HALAMAN_SO],
     )
-    total = fp_page[0]["total"] if fp_page else 0
-    so_list = list(dict.fromkeys(r["so_no"] for r in fp_page))
-    pasangan = [(r["so_no"], r["fk"]) for r in fp_page]
+    total = so_page[0]["total"] if so_page else 0
+    so_list = [r["so_no"] for r in so_page]
     rows = []
     if so_list:
         rows = db.query(
@@ -720,17 +770,19 @@ def api_penagihan():
             "COALESCE(t.is_ticked, 0) AS is_ticked, " + PI_PENUH + " AS pi_penuh, f.n AS fppp_n, f.n_ok AS fppp_ok, "
             "t.nilai_tagih, t.updated_by, "
             "DATE_FORMAT(t.updated_at, '%%Y-%%m-%%d %%H:%%i') AS updated_at "
-            + FROM_PENAGIHAN + where + filter_status
-            + "AND (l.document_no, " + FPPP_KODE + ") IN (" + ", ".join(["(%s, %s)"] * len(pasangan)) + ") "
-            "ORDER BY l.document_no, COALESCE(i.kode_opening, 'zzz'), i.kode_unit, l.line_no",
-            params + [v for x in pasangan for v in x],
+            + frm + where + filter_status
+            + "AND l.document_no IN (" + ", ".join(["%s"] * len(so_list)) + ") "
+            "ORDER BY l.document_no, f.tgl DESC, fppp_kode, COALESCE(i.kode_opening, 'zzz'), i.kode_unit, l.line_no",
+            params + so_list,
         )
     proforma = _proforma_so(so_list)
-    urutan = {x: i for i, x in enumerate(pasangan)}
-    rows.sort(key=lambda r: urutan.get((r["so_no"], r["fppp_kode"]), 0))
+    urutan = {x: i for i, x in enumerate(so_list)}
+    rows.sort(key=lambda r: urutan.get(r["so_no"], 0))
     for r in rows:
         r["proforma"] = proforma.get(r["so_no"], [])
-    return jsonify(ringkas=ringkas, total=total, halaman=halaman, ukuran=UKURAN_HALAMAN_FPPP, rows=rows, jml_output=jml_output)
+    log.info("penagihan %s status=%s q=%r hal=%s so=%s baris=%s %.0fms", merk(), status, request.args.get("q", ""),
+             halaman, total, len(rows), (time.monotonic() - mulai) * 1000)
+    return jsonify(ringkas=ringkas, total=total, halaman=halaman, ukuran=UKURAN_HALAMAN_SO, rows=rows, jml_output=jml_output)
 
 
 SQL_FP3 = (
@@ -767,7 +819,7 @@ PERSEN = {
 
 @app.get("/api/penagihan/banding")
 def api_penagihan_banding():
-    where, params = _filter_penagihan(request.args)
+    frm, where, params = _filter_penagihan(request.args)
     r = db.query_one(
         "SELECT COUNT(*) AS jml_so, COALESCE(SUM(x.jml), 0) AS jml, COALESCE(SUM(x.jml_tagih), 0) AS jml_tagih, "
         "COALESCE(SUM(x.n_fppp), 0) AS jml_fppp, COALESCE(SUM(fp.nilai), 0) AS nilai, "
@@ -777,7 +829,7 @@ def api_penagihan_banding():
         "COALESCE(SUM(GREATEST(0, h.contract_amount - COALESCE(h.proforma_amount_created, 0))), 0) AS kontrak_belum "
         "FROM (SELECT l.document_no AS so_no, COUNT(*) AS jml, SUM(t.is_ticked = 1) AS jml_tagih, "
         "COUNT(DISTINCT " + FPPP_KODE + ") AS n_fppp "
-        + FROM_PENAGIHAN + where + FILTER_SIAP + "GROUP BY l.document_no) x "
+        + frm + where + FILTER_SIAP + "GROUP BY l.document_no) x "
         "JOIN (" + SQL_FP3 + ") fp ON fp.so_no = x.so_no "
         "JOIN bc_sales_header h ON h.no = x.so_no",
         params + [merk()],
@@ -796,13 +848,13 @@ def api_penagihan_fp3():
         if dasar == "lalu":
             awal = (awal - timedelta(days=1)).replace(day=1)
         akhir = (awal + timedelta(days=32)).replace(day=1)
-    where, params = _filter_penagihan(request.args)
+    frm, where, params = _filter_penagihan(request.args)
     tagih = "(t.is_ticked = 1 OR " + PI_PENUH + ")"
     r = db.query_one(
         "SELECT COUNT(DISTINCT l.document_no) AS jml_so, COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS jml_fppp, "
         "COUNT(*) AS jml, COALESCE(SUM(" + tagih + "), 0) AS jml_tagih, "
         "COALESCE(SUM(l.line_amount), 0) AS nilai, COALESCE(SUM(IF(" + tagih + ", l.line_amount, 0)), 0) AS nilai_pi "
-        + FROM_PENAGIHAN + where
+        + frm + where
         + "AND i.item_type = 'Inventory' AND " + ITEM_SIAP + " AND g.tgl_fg >= %s AND g.tgl_fg < %s",
         params + [awal, akhir],
     )
