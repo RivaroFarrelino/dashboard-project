@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const state = { bulan: [], dari: '', sampai: '', sales: '', rows: [], sales_list: [], satuBulan: false, noMuat: 0, noSeri: 0 };
+const state = { bulan: [], dari: '', sampai: '', sales: '', rows: [], sales_list: [], satuBulan: false, closing: null, noMuat: 0, noSeri: 0, tahun: null, noAkm: 0 };
 
 function tampilPesan(t) {
   $('pesan').textContent = t;
@@ -124,6 +124,8 @@ async function muat(seriBaru = false) {
   try {
     if (seriBaru) await muatSeri();
     if (no !== state.noMuat) return;
+    const th = Number(state.sampai.slice(0, 4));
+    if (seriBaru || state.tahun !== th) { state.tahun = th; muatAkumulasi(); }
     renderKpiDasar();
     renderChart();
     const p = new URLSearchParams({ dari: state.dari, sampai: state.sampai });
@@ -133,8 +135,10 @@ async function muat(seriBaru = false) {
     state.rows = data.rows;
     state.sales_list = data.sales;
     state.satuBulan = data.satu_bulan;
+    state.closing = data.closing;
     renderKpiDetail();
     renderSales();
+    renderClosing();
     renderTabel();
     renderPerubahan();
   } catch (e) {
@@ -199,8 +203,8 @@ function renderKpiDetail() {
   $('k-sales').textContent = fmtAngka.format(list.length);
   if (state.satuBulan) {
     const adaGrup = list.filter(s => s.grup);
-    const capai = adaGrup.filter(s => Number(s.omzet) >= Number(s.batas_omzet)).length;
-    $('k-sales-sub').textContent = `${capai} dari ${adaGrup.length} sales bergrup capai batas`;
+    const capai = adaGrup.filter(s => s.achieve).length;
+    $('k-sales-sub').textContent = `${capai} dari ${adaGrup.length} sales achieve`;
   } else {
     $('k-sales-sub').textContent = labelPeriode();
   }
@@ -265,7 +269,6 @@ function renderChart() {
 function renderSales() {
   const list = state.sales_list;
   $('judul-sales').textContent = state.satuBulan ? 'Omzet per sales' : `Omzet per sales · ${labelPeriode()}`;
-  $('info-sales').hidden = !state.satuBulan;
   if (!list.length) {
     $('list-sales').innerHTML = '<div class="loading">Tidak ada omzet di periode ini.</div>';
     return;
@@ -276,9 +279,9 @@ function renderSales() {
     const batas = Number(s.batas_omzet || 0);
     const lebar = Math.max(0, omzet) / maks * 100;
     const posBatas = batas / maks * 100;
-    const capai = state.satuBulan && s.grup && omzet >= batas;
+    const capai = state.satuBulan && s.grup && s.achieve;
     const info = !state.satuBulan ? '' : s.grup
-      ? `${esc(s.grup)} · batas ${ringkas(batas)} · ${capai ? '<span class="badge b-green">Tier atas</span>' : `${fmtPersen.format(batas ? omzet / batas * 100 : 0)}%`}`
+      ? `${esc(s.grup)} · batas ${ringkas(batas)} · ${capai ? '<span class="badge b-green">Achieve</span>' : `${fmtPersen.format(batas ? omzet / batas * 100 : 0)}%`}`
       : '<span class="muted">Tanpa grup komisi</span>';
     return `
       <div class="sales-row">
@@ -290,6 +293,89 @@ function renderSales() {
         <div class="small muted">${info ? `${info} · ` : ''}${s.jml} omzet</div>
       </div>`;
   }).join('');
+}
+
+function renderClosing() {
+  const c = state.closing;
+  const el = $('om-closing');
+  if (!c || (!c.tutup && !c.bisa)) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = c.tutup
+    ? `<span class="muted">Closed · ${esc(c.oleh || '')}${c.pada ? ` · ${tanggal(c.pada.slice(0, 10))}` : ''}</span><button type="button" class="km-link" id="om-buka">Buka lagi</button>`
+    : `<button type="button" class="btn-sm" id="om-tutup">Closing ${esc(bulanPanjang(c.bulan))}</button>`;
+}
+
+async function aksiClosing(buka) {
+  const c = state.closing;
+  if (!c) return;
+  const tanya = buka
+    ? `Buka lagi closing omzet ${bulanPanjang(c.bulan)}? Persen komisi bulan ini kembali ikut akumulasi berjalan.`
+    : `Closing omzet ${bulanPanjang(c.bulan)}? Achieve dan persen komisi semua SO dengan omzet di bulan ini akan dikunci.`;
+  if (!confirm(tanya)) return;
+  const tombol = $(buka ? 'om-buka' : 'om-tutup');
+  if (tombol) tombol.disabled = true;
+  try {
+    await kirimJson(buka ? '/api/omzet/closing/batal' : '/api/omzet/closing', { bulan: c.bulan });
+    await muat();
+    muatAkumulasi();
+  } catch (e) {
+    tampilPesan(e.message);
+    if (tombol) tombol.disabled = false;
+  }
+}
+
+const SVG_KUNCI = '<svg class="kunci-ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+
+async function muatAkumulasi() {
+  const no = ++state.noAkm;
+  const tahun = state.tahun || new Date().getFullYear();
+  $('akm-tahun').textContent = tahun;
+  $('tbl-akm').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
+  try {
+    const p = new URLSearchParams({ tahun });
+    if (state.sales) p.set('sales', state.sales);
+    const d = await ambilJson(`/api/omzet/akumulasi?${p}`);
+    if (no !== state.noAkm) return;
+    renderAkumulasi(d);
+  } catch (e) {
+    if (no !== state.noAkm) return;
+    $('tbl-akm').innerHTML = `<tbody><tr><td class="loading">${esc(e.message)}</td></tr></tbody>`;
+  }
+}
+
+function renderAkumulasi(d) {
+  if (!d.rows.length) {
+    $('tbl-akm').innerHTML = `<tbody><tr><td class="loading">Tidak ada omzet di ${d.tahun}.</td></tr></tbody>`;
+    return;
+  }
+  const bulanList = Array.from({ length: 12 }, (_, i) => `${d.tahun}-${String(i + 1).padStart(2, '0')}`);
+  const tutup = new Set(d.tutup);
+  const totalBulan = bulanList.map(b => d.rows.reduce((a, r) => {
+    const x = r.bulan.find(y => y.bulan === b);
+    return a + (x ? Number(x.omzet) : 0);
+  }, 0));
+  $('tbl-akm').innerHTML = `
+    <thead><tr>
+      <th class="sales-kol">Sales</th><th class="num">Batas</th>
+      ${bulanList.map((b, i) => `<th class="num">${NAMA_BULAN[i]}${tutup.has(b) ? SVG_KUNCI : ''}</th>`).join('')}
+      <th class="num">Total</th>
+    </tr></thead>
+    <tbody>${d.rows.map(r => {
+      const per = Object.fromEntries(r.bulan.map(x => [x.bulan, x]));
+      return `
+      <tr>
+        <td class="sales-kol"><b>${teks(r.sales)}</b><div class="small muted">${r.grup ? esc(r.grup) : 'Tanpa grup'}</div></td>
+        <td class="num muted">${ada(r.batas_omzet) ? angka(r.batas_omzet) : STRIP}</td>
+        ${bulanList.map(b => {
+          const x = per[b];
+          if (!x) return '<td class="num nol">–</td>';
+          return `<td class="num${x.achieve ? ' ach' : ''}"${x.achieve ? ' title="Achieve"' : ''}>${angka(x.omzet)}</td>`;
+        }).join('')}
+        <td class="num"><b>${angka(r.total)}</b></td>
+      </tr>`;
+    }).join('')}
+    </tbody>
+    <tfoot><tr><td class="sales-kol"><b>Total</b></td><td></td>${totalBulan.map(v => `<td class="num"><b>${v ? angka(v) : STRIP}</b></td>`).join('')}<td class="num"><b>${angka(totalBulan.reduce((a, v) => a + v, 0))}</b></td></tr></tfoot>`;
 }
 
 function barisCocok(r, q) {
@@ -456,6 +542,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (validTgl(d) && validTgl(s2)) setRentang(d, s2);
     else isiKontrol();
   }));
+  $('om-closing').addEventListener('click', e => {
+    if (e.target.id === 'om-tutup') aksiClosing(false);
+    if (e.target.id === 'om-buka') aksiClosing(true);
+  });
+  $('akm-mundur').addEventListener('click', () => { state.tahun = (state.tahun || new Date().getFullYear()) - 1; muatAkumulasi(); });
+  $('akm-maju').addEventListener('click', () => { state.tahun = (state.tahun || new Date().getFullYear()) + 1; muatAkumulasi(); });
   $('f-sales').addEventListener('change', e => {
     state.sales = e.target.value;
     muat(true);
