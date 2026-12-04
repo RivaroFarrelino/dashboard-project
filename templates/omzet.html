@@ -1,9 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-head">
+<header class="page-head km-head">
   <div>
     <h1>Omzet</h1>
     <p class="muted">Omzet diakui saat pembayaran mencapai 30% kontrak, perubahan kontrak tercatat di bulan perubahannya</p>
+  </div>
+  <div class="km-closing" id="om-closing" hidden>
+    <span class="muted small" id="om-closing-info"></span>
+    <button type="button" class="btn-utama btn-utama-auto" id="om-tutup"></button>
   </div>
 </header>
 
@@ -36,26 +40,15 @@
   <div class="card kpi"><div class="kpi-label">Sales dengan omzet</div><div class="kpi-value" id="k-sales">–</div><div class="kpi-sub" id="k-sales-sub"></div></div>
 </div>
 
-<div class="card">
-  <div class="card-head">
-    <h3>Omzet 12 bulan terakhir</h3>
-    <span class="muted small">Klik batang untuk pindah bulan</span>
-  </div>
-  <div class="chart chart-lebar" id="chart-bulan"></div>
-</div>
-
-<div class="card">
-  <div class="card-head">
-    <h3>Omzet per sales</h3>
-    <div class="km-bulan">
-      <div class="om-closing" id="om-closing" hidden></div>
-      <button type="button" class="btn-icon" id="akm-mundur" aria-label="Tahun sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-      <b id="akm-tahun"></b>
-      <button type="button" class="btn-icon" id="akm-maju" aria-label="Tahun berikutnya"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+<div class="grid-2 om-atas">
+  <div class="card">
+    <div class="card-head">
+      <h3>Omzet 12 bulan terakhir</h3>
+      <span class="muted small">Klik batang untuk pindah bulan</span>
     </div>
+    <div class="chart" id="chart-bulan"></div>
   </div>
-  <div class="akm-bulan" id="akm-bulan" role="tablist" aria-label="Bulan"></div>
-  <div class="akm" id="akm"></div>
+  <div id="os-omzet"></div>
 </div>
 
 <div class="card">
@@ -86,5 +79,6 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/omzet_sales.js', v=aset_v) }}"></script>
 <script src="{{ url_for('static', filename='js/omzet.js', v=aset_v) }}"></script>
 {% endblock %}
