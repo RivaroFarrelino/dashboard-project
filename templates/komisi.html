@@ -2,10 +2,6 @@
 {% block content %}
 <header class="page-head km-head">
   <h1>Komisi</h1>
-  <div class="km-closing" id="km-closing" hidden>
-    <span class="muted small" id="km-closing-info"></span>
-    <button type="button" class="btn-utama btn-utama-auto" id="btn-closing"></button>
-  </div>
 </header>
 
 <section id="pesan" class="alert" hidden></section>
@@ -13,7 +9,6 @@
 <div class="cek-tabs" role="tablist" aria-label="Tampilan">
   <button type="button" class="cek-tab aktif" role="tab" data-tab="summary">Summary</button>
   <button type="button" class="cek-tab" role="tab" data-tab="payment">Payment</button>
-  <button type="button" class="cek-tab" role="tab" data-tab="riwayat">History Closing</button>
 </div>
 
 <div data-panel="summary">
@@ -52,7 +47,6 @@
       <button type="button" class="btn-icon" id="p-mundur" aria-label="Bulan sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
       <input type="month" id="p-bulan">
       <button type="button" class="btn-icon" id="p-maju" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <span id="p-kunci"></span>
     </div>
     <button type="button" class="btn" id="p-ubah-sales">
       <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>Perubahan Sales
@@ -65,54 +59,6 @@
   </div>
   <div class="card">
     <div class="table-wrap"><table class="tbl tbl-klik" id="tbl-payment"></table></div>
-  </div>
-</div>
-
-<div data-panel="riwayat" hidden>
-  <div class="card" id="r-daftar">
-    <div class="table-wrap"><table class="tbl tbl-klik" id="tbl-riwayat"></table></div>
-  </div>
-  <div id="r-detail" hidden>
-    <div class="filter-bar card km-bar">
-      <div class="km-bulan">
-        <button type="button" class="btn-icon" id="r-kembali" aria-label="Kembali"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <b id="r-judul"></b>
-      </div>
-      <div class="search search-sm">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="r-cari" type="search" placeholder="Cari SO, project, customer, sales">
-      </div>
-    </div>
-    <div class="card">
-      <div class="table-wrap"><table class="tbl" id="tbl-riwayat-detail"></table></div>
-      <div class="pager">
-        <span class="muted small" id="r-info"></span>
-        <div class="toolbar">
-          <button class="btn-sm" id="r-prev">‹ Sebelumnya</button>
-          <button class="btn-sm" id="r-next">Berikutnya ›</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="modal" id="m-edit" hidden>
-  <div class="modal-box modal-kecil" role="dialog" aria-modal="true" aria-labelledby="m-edit-judul">
-    <div class="modal-head">
-      <div>
-        <h3 id="m-edit-judul">Ubah Komisi</h3>
-        <div class="muted small" id="m-edit-sub"></div>
-      </div>
-      <button class="btn-icon" data-tutup aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div>
-    <div class="modal-body" id="m-edit-isi"></div>
-    <div class="modal-foot">
-      <span></span>
-      <div class="modal-aksi">
-        <button type="button" class="btn" data-tutup>Batal</button>
-        <button type="button" class="btn-utama btn-utama-auto" id="m-edit-simpan">Simpan</button>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -129,7 +75,6 @@
     <div class="modal-foot" id="m-sales-foot" hidden>
       <span class="muted small" id="m-sales-pilih"></span>
       <div class="modal-aksi">
-        <button type="button" class="btn" id="m-belum">Tandai belum</button>
         <button type="button" class="btn-utama btn-utama-auto" id="m-sudah">Tandai dibayar</button>
       </div>
     </div>
@@ -149,18 +94,21 @@
   </div>
 </div>
 
-<div class="modal" id="m-closing" hidden>
-  <div class="modal-box modal-kecil" role="dialog" aria-modal="true" aria-labelledby="m-closing-judul">
+<div class="modal" id="m-bayar" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="m-bayar-judul">
     <div class="modal-head">
-      <h3 id="m-closing-judul">Closing</h3>
+      <div>
+        <h3 id="m-bayar-judul">Konfirmasi Pembayaran</h3>
+        <div class="muted small" id="m-bayar-sub"></div>
+      </div>
       <button class="btn-icon" data-tutup aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <div class="modal-body" id="m-closing-isi"></div>
+    <div class="modal-body" id="m-bayar-isi"></div>
     <div class="modal-foot">
-      <span></span>
+      <span class="muted small">Tidak bisa dibatalkan</span>
       <div class="modal-aksi">
         <button type="button" class="btn" data-tutup>Batal</button>
-        <button type="button" class="btn-utama btn-utama-auto" id="m-closing-ok">Closing</button>
+        <button type="button" class="btn-utama btn-utama-auto" id="m-bayar-ok" disabled>Tandai dibayar</button>
       </div>
     </div>
   </div>
@@ -169,11 +117,10 @@
 <div class="aksi-bar" id="s-aksi" hidden>
   <div class="aksi-info"><b id="s-pilih-info"></b><span id="s-pilih-nilai"></span></div>
   <button type="button" class="aksi-kosong" id="s-pilih-batal">Batal pilih</button>
-  <button type="button" class="aksi-btn aksi-btn-garis" id="s-tandai-belum">Tandai belum</button>
   <button type="button" class="aksi-btn" id="s-tandai-sudah">Tandai dibayar</button>
 </div>
 
-<div class="toast toast-aksi" id="toast" hidden><span id="toast-teks"></span><button type="button" id="toast-batal" hidden>Batal</button></div>
+<div class="toast" id="toast" hidden><span id="toast-teks"></span></div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/komisi.js', v=aset_v) }}"></script>
