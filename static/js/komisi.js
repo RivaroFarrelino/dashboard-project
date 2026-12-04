@@ -420,6 +420,8 @@ function pilihTab(tab, simpan) {
   state.tab = tab;
   document.querySelectorAll('.cek-tab').forEach(b => b.classList.toggle('aktif', b.dataset.tab === tab));
   document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== tab; });
+  const tempat = document.querySelector(`[data-panel="${tab}"] [data-os-tempat]`);
+  if (tempat && $('os-komisi').parentNode !== tempat) tempat.appendChild($('os-komisi'));
   if (simpan) history.replaceState(null, '', `#${tab}`);
   tampilPesan(state.info && !state.info.aktif ? 'Brand ini belum punya aturan komisi.' : '');
   if (tab === 'summary') muatSummary();
@@ -524,5 +526,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   await muatInfo();
+  OmzetSales($('os-komisi'), geserBulan((state.info && state.info.bulan) || bulanIni(), -1)).set();
   pilihTab(location.hash.slice(1), false);
 });
