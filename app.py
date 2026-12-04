@@ -550,14 +550,9 @@ def api_omzet():
                 [dari.year] + nama,
             )}
     kunci = {}
-    closing = None
     if satu_bulan:
         bulan_ini = dari.strftime("%Y-%m")
-        c = _closing_omzet(bulan_ini) if merk() in KOMISI_BRAND else None
-        closing = {"bulan": bulan_ini, "tutup": bool(c), "oleh": c["closed_by"] if c else None,
-                   "pada": c["closed_at"] if c else None,
-                   "bisa": merk() in KOMISI_BRAND and _bulan_lalu_saja(bulan_ini)}
-        if c:
+        if merk() in KOMISI_BRAND and _closing_omzet(bulan_ini):
             kunci = {r["nama"]: r for r in db.query(
                 "SELECT nama, achieve FROM app_omzet_kunci WHERE brand = %s AND bulan = %s AND jenis = 'SALES'",
                 (merk(), bulan_ini))}
@@ -571,7 +566,7 @@ def api_omzet():
                 bool(g_) and g_.get("aturan") != "FLAT" and x["omzet"] >= float(g_.get("batas_omzet") or 0))
         daftar_sales.append(x)
     daftar_sales.sort(key=lambda x: -x["omzet"])
-    return jsonify(dari=dari, sampai=sampai, satu_bulan=satu_bulan, rows=rows, sales=daftar_sales, closing=closing)
+    return jsonify(dari=dari, sampai=sampai, satu_bulan=satu_bulan, rows=rows, sales=daftar_sales)
 
 
 PERIODE_HARI = {"30": 30, "90": 90, "180": 180}
@@ -2311,13 +2306,34 @@ def api_omzet_akumulasi():
     return jsonify(tahun=tahun, rows=rows, tutup=tutup, aktif=merk() in KOMISI_BRAND, bulan_ini=date.today().strftime("%Y-%m"))
 
 
+def _closing_omzet_terakhir():
+    return db.query_one(
+        "SELECT bulan, closed_by, DATE_FORMAT(closed_at, '%%Y-%%m-%%d %%H:%%i') AS closed_at FROM app_omzet_closing "
+        "WHERE brand = %s ORDER BY bulan DESC LIMIT 1",
+        (merk(),),
+    )
+
+
+def _bulan_buka_omzet():
+    t = _closing_omzet_terakhir()
+    return (_bulan_geser(t["bulan"], 1) if t else _bulan_geser(date.today().strftime("%Y-%m"), -1)), t
+
+
+@app.get("/api/omzet/closing")
+def api_omzet_closing_info():
+    aktif = merk() in KOMISI_BRAND
+    buka, t = _bulan_buka_omzet()
+    return jsonify(aktif=aktif, bulan=buka, bisa=aktif and _bulan_lalu_saja(buka), terakhir=t)
+
+
 @app.post("/api/omzet/closing")
 def api_omzet_closing():
     if merk() not in KOMISI_BRAND:
         return jsonify(pesan="Brand ini belum punya aturan komisi."), 400
     bulan = str((request.get_json(silent=True) or {}).get("bulan", ""))
-    if not _bulan_lalu_saja(bulan):
-        return jsonify(pesan="Closing hanya untuk bulan yang sudah lewat."), 400
+    buka, _ = _bulan_buka_omzet()
+    if bulan != buka or not _bulan_lalu_saja(bulan):
+        return jsonify(pesan="Bulan closing tidak sesuai. Muat ulang halaman."), 409
     if _closing_omzet(bulan):
         return jsonify(pesan="Bulan ini sudah closing."), 409
     aturan = _AturanKomisi([bulan])
@@ -2359,8 +2375,9 @@ def api_omzet_closing():
 @app.post("/api/omzet/closing/batal")
 def api_omzet_closing_batal():
     bulan = str((request.get_json(silent=True) or {}).get("bulan", ""))
-    if not _closing_omzet(bulan):
-        return jsonify(pesan="Bulan ini belum closing."), 400
+    t = _closing_omzet_terakhir()
+    if not t or t["bulan"] != bulan:
+        return jsonify(pesan="Hanya closing terakhir yang bisa dibuka."), 400
     oleh = g.user["username"]
     db.transaksi([
         ("DELETE FROM app_omzet_kunci WHERE brand = %s AND bulan = %s", (merk(), bulan)),
