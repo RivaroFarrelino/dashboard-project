@@ -2288,8 +2288,9 @@ def api_omzet_akumulasi():
         return jsonify(pesan="Tahun tidak valid."), 400
     sales = _sales_arg(request.args)
     aturan = _AturanKomisi([f"{tahun}-{m:02d}" for m in range(1, 13)])
-    tutup = [r["bulan"] for r in db.query(
-        "SELECT bulan FROM app_omzet_closing WHERE brand = %s AND bulan LIKE %s ORDER BY bulan", (merk(), f"{tahun}-%"))]
+    tutup = {r["bulan"]: {"oleh": r["closed_by"], "pada": r["pada"]} for r in db.query(
+        "SELECT bulan, closed_by, DATE_FORMAT(closed_at, '%%Y-%%m-%%d') AS pada FROM app_omzet_closing "
+        "WHERE brand = %s AND bulan LIKE %s ORDER BY bulan", (merk(), f"{tahun}-%"))}
     data = {}
     for (nama, bulan), omzet in aturan.omzet.items():
         if sales and nama != sales:
@@ -2307,7 +2308,7 @@ def api_omzet_akumulasi():
         rows.append({"sales": nama, "grup": g_.get("kode"), "batas_omzet": g_.get("batas_omzet"),
                      "total": sum((x["omzet"] for x in bulan_isi), Decimal(0)), "bulan": bulan_isi})
     rows.sort(key=lambda r: -r["total"])
-    return jsonify(tahun=tahun, rows=rows, tutup=tutup)
+    return jsonify(tahun=tahun, rows=rows, tutup=tutup, aktif=merk() in KOMISI_BRAND, bulan_ini=date.today().strftime("%Y-%m"))
 
 
 @app.post("/api/omzet/closing")
