@@ -24,10 +24,13 @@
       <button type="button" data-v="1">Sudah</button>
     </div>
   </div>
+  <div class="km-atas" data-os-tempat>
   <div class="kpi-grid kpi-3">
     <div class="card kpi"><div class="kpi-label">Total Komisi</div><div class="kpi-value" id="s-k-total">–</div></div>
     <div class="card kpi"><div class="kpi-label">Sudah Dibayar</div><div class="kpi-value" id="s-k-sudah">–</div></div>
     <div class="card kpi"><div class="kpi-label">Belum Dibayar</div><div class="kpi-value" id="s-k-belum">–</div></div>
+  </div>
+  <div id="os-komisi"></div>
   </div>
   <div class="card">
     <div class="table-wrap"><table class="tbl" id="tbl-summary"></table></div>
@@ -52,10 +55,12 @@
       <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>Perubahan Sales
     </button>
   </div>
+  <div class="km-atas" data-os-tempat>
   <div class="kpi-grid kpi-3">
     <div class="card kpi"><div class="kpi-label">Total Komisi</div><div class="kpi-value" id="p-k-total">–</div></div>
     <div class="card kpi"><div class="kpi-label">Sudah Dibayar</div><div class="kpi-value" id="p-k-sudah">–</div></div>
     <div class="card kpi"><div class="kpi-label">Penerima</div><div class="kpi-value" id="p-k-orang">–</div></div>
+  </div>
   </div>
   <div class="card">
     <div class="table-wrap"><table class="tbl tbl-klik" id="tbl-payment"></table></div>
@@ -123,5 +128,6 @@
 <div class="toast" id="toast" hidden><span id="toast-teks"></span></div>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/omzet_sales.js', v=aset_v) }}"></script>
 <script src="{{ url_for('static', filename='js/komisi.js', v=aset_v) }}"></script>
 {% endblock %}
