@@ -65,7 +65,12 @@ function terapkanData(data, params) {
     state.data = data;
     state.pilih.clear();
     if (params.get('q')) {
-      data.rows.forEach(r => { state.bukaSo.add(kunciFp(r)); state.bukaOp.add(kunciOpR(r)); });
+      const sampaiItem = data.rows.length <= 300;
+      data.rows.forEach(r => {
+        state.bukaSo.add(r.so_no);
+        state.bukaFp.add(kunciFp(r));
+        if (sampaiItem) state.bukaOp.add(kunciOpR(r));
+      });
     }
     renderRingkas();
     renderOutput();
@@ -213,11 +218,11 @@ function hitungDraf() {
       const data = await ambilJson(`/api/penagihan?${p}`);
       if (no !== state.noHitung) return;
       const n = Number(data.total || 0);
-      $('laci-terap').textContent = n ? `Tampilkan ${fmtAngka.format(n)} FPPP` : 'Tidak ada FPPP';
+      $('laci-terap').textContent = n ? `Tampilkan ${fmtAngka.format(n)} SO` : 'Tidak ada SO';
       $('laci-terap').disabled = !n;
     } catch (e) {
       if (no !== state.noHitung) return;
-      $('laci-terap').textContent = 'Tampilkan FPPP';
+      $('laci-terap').textContent = 'Tampilkan SO';
       $('laci-terap').disabled = false;
     } finally {
       if (no === state.noHitung) $('laci-terap').classList.remove('menghitung');
@@ -229,7 +234,7 @@ function bukaLaci() {
   state.draf = { periode: state.f.periode, progres: [...state.f.progres], kontrak: [...state.f.kontrak] };
   renderLaci();
   const total = state.data ? Number(state.data.total || 0) : 0;
-  $('laci-terap').textContent = total ? `Tampilkan ${fmtAngka.format(total)} FPPP` : 'Tampilkan FPPP';
+  $('laci-terap').textContent = total ? `Tampilkan ${fmtAngka.format(total)} SO` : 'Tampilkan SO';
   $('laci-terap').disabled = false;
   const laci = $('laci');
   laci.hidden = false;
@@ -280,7 +285,7 @@ function renderOutput() {
   const jml = (state.data && state.data.jml_output) || null;
   el.hidden = state.status !== 'belum';
   if (el.hidden) return;
-  const total = jml ? Object.values(jml).reduce((a, b) => a + b, 0) : null;
+  const total = jml ? jml[''] ?? Object.entries(jml).reduce((a, [k, n]) => a + (k ? n : 0), 0) : null;
   el.innerHTML = OUTPUT.map(([v, label]) => {
     const n = v === '' ? total : (jml ? jml[v] || 0 : null);
     return `<button type="button" class="chip-f${state.output === v ? ' aktif' : ''}" data-output="${v}">${label}${ada(n) ? ` <span class="muted">${fmtAngka.format(n)}</span>` : ''}</button>`;
@@ -289,17 +294,23 @@ function renderOutput() {
 const SVG_PANAH = '<svg class="panah" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 
 function kelompok(rows) {
-  const fps = new Map();
+  const sos = new Map();
   rows.forEach(r => {
+    if (!sos.has(r.so_no)) sos.set(r.so_no, { key: r.so_no, info: r, rows: [], fps: new Map() });
+    const so = sos.get(r.so_no);
+    so.rows.push(r);
     const fk = kunciFp(r);
-    if (!fps.has(fk)) fps.set(fk, { key: fk, fp: labelFp(r), so: r.so_no, info: r, rows: [], ops: new Map() });
-    const f = fps.get(fk);
+    if (!so.fps.has(fk)) so.fps.set(fk, { key: fk, fp: labelFp(r), info: r, rows: [], ops: new Map() });
+    const f = so.fps.get(fk);
     f.rows.push(r);
     const ok = kunciOpR(r);
     if (!f.ops.has(ok)) f.ops.set(ok, { key: ok, op: r.kode_opening || TANPA_OPENING, rows: [] });
     f.ops.get(ok).rows.push(r);
   });
-  return [...fps.values()].map(f => ({ ...f, ops: [...f.ops.values()] }));
+  return [...sos.values()].map(so => ({
+    ...so,
+    fps: [...so.fps.values()].map(f => ({ ...f, ops: [...f.ops.values()] }))
+  }));
 }
 
 const tglMaks = (rows, k) => rows.reduce((m, r) => (r[k] && (!m || r[k] > m) ? r[k] : m), null);
@@ -318,8 +329,103 @@ function ringkasGrup(rows) {
 
 const sel = (cls, isi, attr = '') => `<div class="${cls}" ${attr}>${isi}</div>`;
 const cek = (tipe, kunciNya, label) => `<label class="cek-area"><input type="checkbox" data-cek="${tipe}" data-key="${esc(kunciNya)}" aria-label="${esc(label)}"></label>`;
+const infoOutput = f => {
+  const n = Number(f.info.fppp_n || 0), ok = Number(f.info.fppp_ok || 0);
+  const tarik = tglMaks(f.rows, 'tgl_tarik');
+  const out = ok < n ? `<span class="fg-output-n">Output ${fmtAngka.format(ok)}/${fmtAngka.format(n)}</span>` : `Output ${tanggal(tglMaks(f.rows, 'tgl_fppp'))}`;
+  return `${out}${tarik ? ` · Tarik ${tanggal(tarik)}` : ''}`;
+};
+const infoOutputSo = so => {
+  const n = so.fps.reduce((a, f) => a + Number(f.info.fppp_n || 0), 0);
+  const ok = so.fps.reduce((a, f) => a + Number(f.info.fppp_ok || 0), 0);
+  return ok < n ? `<span class="fg-output-n">Output ${fmtAngka.format(ok)}/${fmtAngka.format(n)}</span>` : `Output ${tanggal(tglMaks(so.rows, 'tgl_fppp'))}`;
+};
 const statusTagih = g => g.nTagih === 0 ? '<span class="muted small">–</span>'
   : `<span class="tagih-n ${g.nTagih === g.n ? 'penuh' : ''}">${g.nTagih}/${g.n}</span><span class="small muted">${angka(g.nominal)}</span>`;
+
+function htmlOp(o) {
+  const ko = o.key;
+  const ro = ringkasGrup(o.rows);
+  const bukaOp = state.bukaOp.has(ko);
+  const unit = o.rows.map(r => r.kode_unit).filter(Boolean);
+  const nBelum = o.rows.filter(r => !sudahOutput(r)).length;
+  const items = bukaOp ? o.rows.map(r => `
+    <tr class="${dianggapTagih(r) ? 'ditagih' : ''}${!sudahOutput(r) ? ' belum-output' : ''}" data-k="${esc(kunci(r))}">
+      <td class="cek">${cek('item', kunci(r), `Pilih ${r.item_no}`)}</td>
+      <td><b>${teks(r.kode_unit)}</b></td>
+      <td>${teks(r.item_no)}</td>
+      <td class="wrap">${teks(r.nama_item)}</td>
+      <td class="num">${qty(r.qty)}</td>
+      <td class="num">${angka(r.nilai)}</td>
+      <td>${sudahOutput(r) ? tanggal(r.tgl_output) : '<span class="belum-out">Belum output</span>'}</td>
+      <td>${tanggal(r.tgl_tarik)}</td>
+      <td>${teks(r.prod_order_no)}</td>
+      <td class="num">${r.is_ticked && ada(r.nilai_tagih) ? `<b>${angka(r.nilai_tagih)}</b>` : ''}</td>
+      <td class="small muted">${r.is_ticked ? `${teks(r.updated_by)}<br>${teks(r.updated_at)}` : ''}</td>
+    </tr>`).join('') : '';
+  return `
+    <div class="fg-op ${bukaOp ? 'buka' : ''}" data-op="${esc(ko)}">
+      <div class="fg-op-head" data-toggle-op="${esc(ko)}">
+        ${cek('op', ko, `Pilih opening ${o.op}`)}
+        <div class="fg-judul">${SVG_PANAH}<b>${esc(o.op)}</b></div>
+        ${sel('fg-unit small muted', unit.length ? esc(unit.join(', ')) : '')}
+        ${sel('small', nBelum ? `<span class="belum-out">${nBelum === o.rows.length ? 'Belum output' : `${nBelum} belum output`}</span>` : '')}
+        ${sel('num', `${ro.n} item`)}
+        ${sel('num', angka(ro.nilai))}
+        ${sel('fg-pic small', picTagih(o.rows))}
+        ${sel('num fg-tagih', statusTagih(ro))}
+      </div>
+      <div class="fg-op-isi" ${bukaOp ? '' : 'hidden'}>
+        <table class="tbl fg-item">
+          <thead><tr>
+            <th class="cek"></th><th>Kode Unit</th><th>Item No</th><th>Nama Item</th><th class="num">Qty</th><th class="num">Nilai</th>
+            <th>Tanggal Output</th><th>Tanggal Tarik</th><th>Prod Order No</th><th class="num">Nominal Tagih</th><th>PIC Tagih</th>
+          </tr></thead>
+          <tbody>${items}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function htmlFp(f) {
+  const rf = ringkasGrup(f.rows);
+  const bukaFp = state.bukaFp.has(f.key);
+  return `
+    <div class="fg-fp ${bukaFp ? 'buka' : ''}" data-fp="${esc(f.key)}">
+      <div class="fg-fp-head" data-toggle-fp="${esc(f.key)}">
+        ${cek('fp', f.key, `Pilih FPPP ${f.fp}`)}
+        <div class="fg-judul">${SVG_PANAH}<b>${esc(f.fp)}</b></div>
+        ${sel('small muted', infoOutput(f))}
+        ${sel('small muted', `${f.ops.length} opening`)}
+        ${sel('num', `${rf.n} item`)}
+        ${sel('num', angka(rf.nilai))}
+        ${sel('fg-pic small', picTagih(f.rows))}
+        ${sel('num fg-tagih', statusTagih(rf))}
+      </div>
+      <div class="fg-fp-isi" ${bukaFp ? '' : 'hidden'}>${bukaFp ? f.ops.map(htmlOp).join('') : ''}</div>
+    </div>`;
+}
+
+function htmlSo(so) {
+  const rs = ringkasGrup(so.rows);
+  const bukaSo = state.bukaSo.has(so.key);
+  const info = so.info;
+  return `
+    <div class="fg-so ${bukaSo ? 'buka' : ''}" data-so="${esc(so.key)}">
+      <div class="fg-so-head" data-toggle-so="${esc(so.key)}">
+        ${cek('so', so.key, `Pilih SO ${so.key}`)}
+        <div class="fg-judul">${SVG_PANAH}<div><b>${esc(so.key)}</b> <button type="button" class="btn-riwayat" data-riwayat="${esc(so.key)}">Riwayat</button><div class="small muted">${info.project_code ? `<a href="/project?kode=${encodeURIComponent(info.project_code)}">${esc(info.project_code)}</a>` : ''} ${teks(info.quo)}</div></div></div>
+        ${sel('wrap', `${teks(info.customer)}<div class="small muted">${[info.project_name, info.top].filter(Boolean).map(esc).join(' · ')}</div>`)}
+        ${sel('', daftarPi(info.proforma))}
+        ${sel('', `${fmtAngka.format(so.fps.length)} FPPP<div class="small muted">${infoOutputSo(so)}</div>`)}
+        ${sel('num', `${rs.n} item`)}
+        ${sel('num', angka(rs.nilai))}
+        ${sel('fg-pic small', picTagih(so.rows))}
+        ${sel('num fg-tagih', statusTagih(rs))}
+      </div>
+      <div class="fg-so-isi" ${bukaSo ? '' : 'hidden'}>${bukaSo ? so.fps.map(htmlFp).join('') : ''}</div>
+    </div>`;
+}
 
 function renderTabel() {
   const { rows, total, halaman, ukuran } = state.data;
@@ -328,7 +434,7 @@ function renderTabel() {
   $('judul-tabel').textContent = `Daftar FG ${label}`.trim();
   const awal = total ? (halaman - 1) * ukuran + 1 : 0;
   const grup = kelompok(rows);
-  $('info-halaman').textContent = total ? `FPPP ${fmtAngka.format(awal)}–${fmtAngka.format(awal + grup.length - 1)} dari ${fmtAngka.format(total)}` : '';
+  $('info-halaman').textContent = total ? `SO ${fmtAngka.format(awal)}–${fmtAngka.format(awal + grup.length - 1)} dari ${fmtAngka.format(total)}` : '';
   $('btn-prev').disabled = halaman <= 1;
   $('btn-next').disabled = halaman * ukuran >= total;
   renderNomorHalaman(halaman, Math.max(1, Math.ceil(total / ukuran)));
@@ -345,72 +451,9 @@ function renderTabel() {
   const head = `
     <div class="fg-head">
       <label class="cek-area"><input type="checkbox" id="pilih-semua" aria-label="Pilih semua"></label>
-      <div>FPPP</div><div>SO</div><div>Customer</div><div>Proforma</div><div class="num">Item</div><div class="num">Nilai</div><div class="fg-pic">PIC Tagih</div><div class="num">Ditagih</div>
+      <div>SO</div><div>Customer</div><div>Proforma</div><div>FPPP</div><div class="num">Item</div><div class="num">Nilai</div><div class="fg-pic">PIC Tagih</div><div class="num">Ditagih</div>
     </div>`;
-  const body = grup.map(f => {
-    const rf = ringkasGrup(f.rows);
-    const bukaFp = state.bukaSo.has(f.key);
-    const info = f.info;
-    const ops = f.ops.map(o => {
-      const ko = o.key;
-      const ro = ringkasGrup(o.rows);
-      const bukaOp = state.bukaOp.has(ko);
-      const unit = o.rows.map(r => r.kode_unit).filter(Boolean);
-      const items = o.rows.map(r => `
-        <tr class="${dianggapTagih(r) ? 'ditagih' : ''}${!sudahOutput(r) ? ' belum-output' : ''}" data-k="${esc(kunci(r))}">
-          <td class="cek">${cek('item', kunci(r), `Pilih ${r.item_no}`)}</td>
-          <td><b>${teks(r.kode_unit)}</b></td>
-          <td>${teks(r.item_no)}</td>
-          <td class="wrap">${teks(r.nama_item)}</td>
-          <td class="num">${qty(r.qty)}</td>
-          <td class="num">${angka(r.nilai)}</td>
-          <td>${sudahOutput(r) ? tanggal(r.tgl_output) : '<span class="belum-out">Belum output</span>'}</td>
-          <td>${tanggal(r.tgl_tarik)}</td>
-          <td>${teks(r.prod_order_no)}</td>
-          <td class="num">${r.is_ticked && ada(r.nilai_tagih) ? `<b>${angka(r.nilai_tagih)}</b>` : ''}</td>
-          <td class="small muted">${r.is_ticked ? `${teks(r.updated_by)}<br>${teks(r.updated_at)}` : ''}</td>
-        </tr>`).join('');
-      return `
-        <div class="fg-op ${bukaOp ? 'buka' : ''}" data-op="${esc(ko)}">
-          <div class="fg-op-head" data-toggle-op="${esc(ko)}">
-            ${cek('op', ko, `Pilih opening ${o.op}`)}
-            <div class="fg-judul">${SVG_PANAH}<b>${esc(o.op)}</b></div>
-            ${sel('fg-unit small muted', unit.length ? esc(unit.join(', ')) : '')}
-            ${sel('small', (() => { const n = o.rows.filter(r => !sudahOutput(r)).length; return n ? `<span class="belum-out">${n === o.rows.length ? 'Belum output' : `${n} belum output`}</span>` : ''; })())}
-            ${sel('num', `${ro.n} item`)}
-            ${sel('num', angka(ro.nilai))}
-            ${sel('fg-pic small', picTagih(o.rows))}
-            ${sel('num fg-tagih', statusTagih(ro))}
-          </div>
-          <div class="fg-op-isi" ${bukaOp ? '' : 'hidden'}>
-            <table class="tbl fg-item">
-              <thead><tr>
-                <th class="cek"></th><th>Kode Unit</th><th>Item No</th><th>Nama Item</th><th class="num">Qty</th><th class="num">Nilai</th>
-                <th>Tanggal Output</th><th>Tanggal Tarik</th><th>Prod Order No</th><th class="num">Nominal Tagih</th><th>PIC Tagih</th>
-              </tr></thead>
-              <tbody>${items}</tbody>
-            </table>
-          </div>
-        </div>`;
-    }).join('');
-    const tglOut = tglMaks(f.rows, 'tgl_fppp');
-    const tglTarik = tglMaks(f.rows, 'tgl_tarik');
-    return `
-      <div class="fg-so ${bukaFp ? 'buka' : ''}" data-so="${esc(f.key)}">
-        <div class="fg-so-head" data-toggle-so="${esc(f.key)}">
-          ${cek('fp', f.key, `Pilih FPPP ${f.fp}`)}
-          <div class="fg-judul">${SVG_PANAH}<div><b>${esc(f.fp)}</b><div class="small muted">${Number(info.fppp_ok) < Number(info.fppp_n) ? `<span class="fg-output-n">Output ${fmtAngka.format(info.fppp_ok)}/${fmtAngka.format(info.fppp_n)}</span>` : `Output ${tanggal(tglOut)}`}${tglTarik ? ` · Tarik ${tanggal(tglTarik)}` : ''}</div></div></div>
-          ${sel('', `<b>${esc(f.so)}</b> <button type="button" class="btn-riwayat" data-riwayat="${esc(f.so)}">Riwayat</button><div class="small muted">${info.project_code ? `<a href="/project?kode=${encodeURIComponent(info.project_code)}">${esc(info.project_code)}</a>` : ''} ${teks(info.quo)}</div>`)}
-          ${sel('wrap', `${teks(info.customer)}<div class="small muted">${[info.project_name, info.top].filter(Boolean).map(esc).join(' · ')}</div>`)}
-          ${sel('', daftarPi(info.proforma))}
-          ${sel('num', `${rf.n} item<div class="small muted">${f.ops.length} opening</div>`)}
-          ${sel('num', angka(rf.nilai))}
-          ${sel('fg-pic small', picTagih(f.rows))}
-          ${sel('num fg-tagih', statusTagih(rf))}
-        </div>
-        <div class="fg-so-isi" ${bukaFp ? '' : 'hidden'}>${ops}</div>
-      </div>`;
-  }).join('');
+  const body = grup.map(htmlSo).join('');
   $('tbl-fg').innerHTML = head + body;
   syncCek();
 }
@@ -850,15 +893,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const so = e.target.closest('[data-toggle-so]');
     const op = e.target.closest('[data-toggle-op]');
     const fp = e.target.closest('[data-toggle-fp]');
-    const toggle = (set, key, wadah, isi) => {
-      const buka = !set.has(key);
-      if (buka) set.add(key); else set.delete(key);
-      wadah.classList.toggle('buka', buka);
-      wadah.querySelector(isi).hidden = !buka;
+    const toggle = (set, key, wadah, cari, render) => {
+      if (set.has(key)) set.delete(key); else set.add(key);
+      const g = cari(kelompok(state.data.rows));
+      if (g) wadah.outerHTML = render(g);
+      syncCek();
     };
-    if (op) { toggle(state.bukaOp, op.dataset.toggleOp, op.closest('.fg-op'), '.fg-op-isi'); return; }
-    if (fp) { toggle(state.bukaFp, fp.dataset.toggleFp, fp.closest('.fg-fp'), '.fg-fp-isi'); return; }
-    if (so) toggle(state.bukaSo, so.dataset.toggleSo, so.closest('.fg-so'), '.fg-so-isi');
+    if (op) {
+      const k = op.dataset.toggleOp;
+      toggle(state.bukaOp, k, op.closest('.fg-op'), gs => gs.flatMap(x => x.fps).flatMap(f => f.ops).find(o => o.key === k), htmlOp);
+      return;
+    }
+    if (fp) {
+      const k = fp.dataset.toggleFp;
+      toggle(state.bukaFp, k, fp.closest('.fg-fp'), gs => gs.flatMap(x => x.fps).find(f => f.key === k), htmlFp);
+      return;
+    }
+    if (so) {
+      const k = so.dataset.toggleSo;
+      toggle(state.bukaSo, k, so.closest('.fg-so'), gs => gs.find(x => x.key === k), htmlSo);
+    }
   });
 
   isiFilterUi();
