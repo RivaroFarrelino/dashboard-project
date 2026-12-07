@@ -416,41 +416,52 @@ function bekukanKolom(tbl) {
   });
 }
 
-function unduhCsv() {
+async function unduhExcel() {
   const q = $('cari-omzet').value.trim().toLowerCase();
   const rows = barisBaru(q);
   const n = jumlahKolomOmzet(rows);
+  const angkaX = v => (ada(v) && v !== '' ? Number(v) : '');
   const kolom = [
     ['No SO', r => r.so_no], ['Customer', r => r.customer], ['Kode Project', r => r.project_code],
-    ['Nama Project', r => r.project_name], ['Status', r => r.status === 'PERUBAHAN' ? 'Perubahan' : 'Baru'],
-    ['Kontrak', r => r.kontrak], ['TOP', r => r.status === 'PERUBAHAN' ? '' : r.top],
-    ['Cash In', r => r.status === 'PERUBAHAN' ? '' : r.cash_in], ['OTS', r => r.status === 'PERUBAHAN' ? '' : r.ots]
+    ['Nama Project', r => r.project_name], ['Kontrak', r => angkaX(r.kontrak)], ['TOP', r => r.top],
+    ['Cash In', r => angkaX(r.cash_in)], ['OTS', r => angkaX(r.ots)]
   ];
   for (let i = 0; i < n; i++) {
-    kolom.push([labelOmzet(i), r => r.omzet[i] ? r.omzet[i].nilai : '']);
-    kolom.push([`Bulan ${labelOmzet(i)}`, r => r.omzet[i] ? r.omzet[i].bulan : '']);
+    kolom.push([labelOmzet(i), r => (r.omzet[i] ? Number(r.omzet[i].nilai) : '')]);
+    kolom.push([`Bulan ${labelOmzet(i)}`, r => (r.omzet[i] ? bulan(r.omzet[i].bulan) : '')]);
   }
-  kolom.push([`Omzet ${state.dari} sd ${state.sampai}`, r => nilaiDiakui(r)], ['Sales', r => r.sales], ['Arsitek', r => r.arsitek],
+  kolom.push([`Omzet Diakui ${labelPeriode()}`, r => nilaiDiakui(r)], ['Sales', r => r.sales], ['Arsitek', r => r.arsitek],
     ['Kontraktor', r => r.kontraktor], ['PMSM', r => r.pmsm]);
-  const sel = v => {
-    let s = String(v ?? '');
-    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const isi = [kolom.map(k => k[0]).join(';'), ...rows.map(r => kolom.map(k => sel(k[1](r))).join(';'))].join('\r\n');
-  const blob = new Blob(['﻿' + isi], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `omzet-astral-${state.dari}_${state.sampai}${state.sales ? `-${state.sales.replace(/[^A-Za-z0-9]+/g, '_')}` : ''}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  const totalBaru = kolom.map((k, i) => (i === 0 ? 'Total' : k[0].startsWith('Omzet Diakui') ? rows.reduce((a, r) => a + nilaiDiakui(r), 0) : ''));
+  const ev = state.rows.filter(r => barisCocok(r, q)).flatMap(r =>
+    r.omzet.filter(o => o.masuk && Number(o.ke) > 1).map(o => ({ r, o })));
+  ev.sort((a, b) => (a.o.bulan < b.o.bulan ? -1 : a.o.bulan > b.o.bulan ? 1 : a.r.so_no.localeCompare(b.r.so_no)));
+  const sheets = [
+    { nama: `Omzet baru ${labelPeriode()}`, kolom: kolom.map(k => k[0]), baris: rows.map(r => kolom.map(k => k[1](r) ?? '')), total: rows.length ? totalBaru : null },
+    {
+      nama: `Perubahan kontrak ${labelPeriode()}`,
+      kolom: ['No SO', 'Customer', 'Kode Project', 'Nama Project', 'Omzet', 'Bulan Perubahan', 'Nilai Perubahan', 'Asal Bulan', 'Kontrak Sekarang', 'Sales'],
+      baris: ev.map(({ r, o }) => [r.so_no, r.customer ?? '', r.project_code ?? '', r.project_name ?? '', labelOmzet(Number(o.ke) - 1), bulan(o.bulan),
+        Number(o.nilai), r.omzet[0] ? bulan(r.omzet[0].bulan) : '', angkaX(r.kontrak), r.sales ?? '']),
+      total: ev.length ? ['Total', '', '', '', '', '', ev.reduce((a, x) => a + Number(x.o.nilai), 0), '', '', ''] : null
+    }
+  ];
+  const b = $('unduh-xlsx');
+  b.disabled = true;
+  try {
+    await unduhXlsx(`omzet-astral-${bulanTunggal() || `${state.dari}_${state.sampai}`}${state.sales ? `-${state.sales.replace(/[^A-Za-z0-9]+/g, '_')}` : ''}`, sheets);
+  } catch (e) {
+    tampilPesan(e.message);
+  } finally {
+    b.disabled = false;
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('resize', () => bekukanKolom());
   let t = null;
   $('cari-omzet').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { renderTabel(); renderPerubahan(); }, 150); });
-  $('unduh-csv').addEventListener('click', unduhCsv);
+  $('unduh-xlsx').addEventListener('click', unduhExcel);
   $('cepat').addEventListener('click', e => {
     const c = e.target.closest('.chip-f');
     if (!c) return;
