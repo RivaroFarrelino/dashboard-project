@@ -1,4 +1,4 @@
-function OmzetSales(el, awal) {
+function OmzetSales(el, awal, opsi = {}) {
   const st = { bulan: awal || '', sales: '', cache: {}, no: 0 };
   const NAMA = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const KUNCI = '<svg class="os-kunci" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -16,9 +16,9 @@ function OmzetSales(el, awal) {
     <div class="card-head">
       <h3>Omzet per sales</h3>
       <div class="os-nav">
-        <button type="button" class="btn-icon" data-os="-1" aria-label="Bulan sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <b class="os-bulan"></b>
-        <button type="button" class="btn-icon" data-os="1" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        ${opsi.tanpaNavigasi ? '' : '<button type="button" class="btn-icon" data-os="-1" aria-label="Bulan sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>'}
+        <b class="os-bulan${opsi.tanpaNavigasi ? ' polos' : ''}"></b>
+        ${opsi.tanpaNavigasi ? '' : '<button type="button" class="btn-icon" data-os="1" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>'}
       </div>
     </div>
     <div class="os-ringkas"></div>
