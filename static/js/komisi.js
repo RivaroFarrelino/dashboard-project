@@ -233,12 +233,12 @@ function renderKirim() {
   const kirim = (state.p.data.kirim || []).filter(k => k.status === 'TERKIRIM');
   $('p-kirim').innerHTML = kirim.length ? `
     <div class="km-kirim">
-      <div class="km-kirim-judul">Terkirim ke DingTalk</div>
+      <div class="km-kirim-baris km-kirim-judul"><span>Approval No</span><span>Penerima</span><span class="num">Total</span><span></span></div>
       ${kirim.map(k => `
         <div class="km-kirim-baris">
-          <b>${esc(k.kode)}</b>
-          <span class="muted">${fmtAngka.format(k.jml_penerima)} penerima</span>
-          <span class="num"><b>${angka(k.total)}</b></span>
+          <span><b>${teks(k.approval_no)}</b><div class="small muted">${esc(k.kode)}</div></span>
+          <span>${teks(k.penerima)}</span>
+          <span class="num"><b>${angka(Number(k.total) - Number(k.pot_pph || 0))}</b></span>
           <span class="muted small">${esc(k.dibuat_oleh)} · ${tanggal(k.pada)} ${esc(String(k.pada || '').slice(11, 16))}</span>
         </div>`).join('')}
     </div>` : '';
