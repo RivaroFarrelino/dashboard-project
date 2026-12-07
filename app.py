@@ -2512,11 +2512,13 @@ def api_komisi_dingtalk():
         db.transaksi(perintah)
     finally:
         db.query("SELECT RELEASE_LOCK(%s)", (kunci_lock,))
+    manager = {r["m"] for r in db.query("SELECT DISTINCT manager_dim5 AS m FROM komisi_tim_anggota")}
+    ada_manager = any(k.split("|", 2)[1] in manager for k in kunci)
     log.info("Komisi DingTalk %s dibuat: %s baris form, %s komisi, total %s, oleh %s", kode, len(baris), n_komisi, total, oleh)
     hasil, balas = _kirim_dingtalk({
         "kode": kode, "brand": merk(), "jenis": DINGTALK_JENIS, "divisi": cfg["divisi"], "periode": teks_periode,
         "baris": [{k: b[k] for k in ("proyek", "penerima", "nilai", "ket")} for b in baris],
-        "total": total, "pot_pph": pot_pph, "grand_total": total - pot_pph, "notes": notes, "oleh": g.user.get("nama") or oleh,
+        "total": total, "pot_pph": pot_pph, "ada_manager": ada_manager, "grand_total": total - pot_pph, "notes": notes, "oleh": g.user.get("nama") or oleh,
     })
     if hasil == "OK":
         db.query(
