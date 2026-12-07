@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const state = {
   tab: 'summary', info: null, bulan: '', os: null,
   s: { halaman: 1, status: '', data: null, urut: 0, pilih: new Map(), semua: false, filterPilih: null },
-  p: { bulan: '', data: null, urut: 0, buka: new Set(), pilih: new Map() },
+  p: { bulan: '', data: null, urut: 0, pilih: new Map() },
   detail: null,
   bayar: null,
   dt: null
@@ -185,37 +185,28 @@ function renderPayment() {
     renderPilihP();
     return;
   }
-  const chev = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+  const nol = v => (Number(v) ? angka(v) : '<span class="muted">–</span>');
   $('tbl-payment').innerHTML = `
     <thead><tr>
       <th class="cek"><label class="cek-area"><input type="checkbox" id="p-cek-semua" aria-label="Pilih semua"></label></th>
-      <th>Penerima</th><th class="num">SO</th><th class="num">Komisi</th><th>Dibayar</th><th></th><th class="km-chev"></th>
+      <th>Penerima</th><th class="num">SO</th><th class="num">Komisi Sales</th><th class="num">Komisi Tim</th>
+      <th class="num">Total</th><th>Dibayar</th><th></th>
     </tr></thead>
-    ${rows.map(r => {
+    <tbody>${rows.map(r => {
       const p = r.penerima || '';
-      const buka = state.p.buka.has(p);
       return `
-      <tbody class="km-grup${buka ? ' buka' : ''}">
-      <tr class="km-p" data-p="${esc(p)}" tabindex="0">
+      <tr class="km-p" data-detail="${esc(p)}">
         <td class="cek">${bisaBayar(r) ? `<label class="cek-area"><input type="checkbox" data-pp="${esc(p)}" aria-label="Pilih ${esc(p)}"></label>` : ''}</td>
         <td><b>${teks(r.penerima)}</b></td>
         <td class="num">${fmtAngka.format(r.n_so)}</td>
+        <td class="num">${nol(r.individu)}</td>
+        <td class="num">${nol(r.tim)}</td>
         <td class="num"><b>${angka(r.total)}</b></td>
         <td>${barDibayar(r.n_dibayar, r.n_baris)}</td>
         <td>${r.n_perubahan ? `<button type="button" class="badge b-amber km-ubah" data-ubah="${esc(p)}">${r.n_perubahan} perubahan</button>` : ''}</td>
-        <td class="km-chev">${chev}</td>
-      </tr>
-      ${(r.rincian || []).map(x => `
-      <tr class="km-r" data-detail="${esc(p)}">
-        <td></td>
-        <td>${x.jenis === 'TIM' ? `Tim <span class="muted">·</span> ${teks(x.sales)}` : 'Pribadi'}</td>
-        <td class="num">${fmtAngka.format(x.n_so)}</td>
-        <td class="num">${angka(x.nilai)}</td>
-        <td>${Number(x.n_dibayar) >= Number(x.n_so) ? '<span class="km-lunas">Dibayar</span>' : Number(x.n_dibayar) ? `<span class="muted small">${fmtAngka.format(x.n_dibayar)}/${fmtAngka.format(x.n_so)} dibayar</span>` : ''}</td>
-        <td></td><td></td>
-      </tr>`).join('')}
-      </tbody>`;
-    }).join('')}`;
+      </tr>`;
+    }).join('')}
+    </tbody>`;
   renderPilihP();
 }
 
@@ -629,7 +620,6 @@ function gantiBulan(b) {
   try { localStorage.setItem('komisi_bulan', b); } catch (e) {}
   state.s.halaman = 1;
   kosongkanPilih();
-  state.p.buka.clear();
   kosongkanPilihP();
   state.os.set(b);
   muatPayment();
@@ -696,23 +686,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('.cek-tab').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab !== state.tab) pilihTab(b.dataset.tab, true); }));
 
   $('p-ubah-sales').addEventListener('click', () => bukaUbahSales(''));
-  const togglePenerima = tr => {
-    const p = tr.dataset.p;
-    if (state.p.buka.has(p)) state.p.buka.delete(p); else state.p.buka.add(p);
-    tr.parentElement.classList.toggle('buka', state.p.buka.has(p));
-  };
   $('tbl-payment').addEventListener('click', e => {
     const u = e.target.closest('[data-ubah]');
     if (u) { bukaUbahSales(u.dataset.ubah); return; }
     if (e.target.closest('.cek-area')) return;
     const r = e.target.closest('tr[data-detail]');
-    if (r) { bukaSales(r.dataset.detail); return; }
-    const tr = e.target.closest('tr.km-p');
-    if (tr) togglePenerima(tr);
-  });
-  $('tbl-payment').addEventListener('keydown', e => {
-    const tr = e.target.closest('tr.km-p');
-    if (tr && e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); togglePenerima(tr); }
+    if (r) bukaSales(r.dataset.detail);
   });
   $('tbl-payment').addEventListener('change', e => {
     const rows = state.p.data ? state.p.data.rows : [];
