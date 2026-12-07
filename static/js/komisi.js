@@ -528,7 +528,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   try { simpan = localStorage.getItem('komisi_bulan') || ''; } catch (e) {}
   state.bulan = /^\d{4}-\d{2}$/.test(simpan) && simpan <= bulanIni() ? simpan : geserBulan(bulanIni(), -1);
   pilihBulan($('bulan-pilih'), { nilai: state.bulan, maks: bulanIni(), ubah: gantiBulan });
-  state.os = OmzetSales($('os-komisi'), state.bulan);
+  state.os = OmzetSales($('os-komisi'), state.bulan, { tanpaNavigasi: true });
   state.os.set();
   await muatInfo();
   muatPayment();
