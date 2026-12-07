@@ -2,9 +2,19 @@
 {% block content %}
 <header class="page-head km-head">
   <h1>Komisi</h1>
+  <div class="bp" id="bulan-pilih"></div>
 </header>
 
 <section id="pesan" class="alert" hidden></section>
+
+<div class="km-atas">
+  <div class="kpi-grid kpi-3">
+    <div class="card kpi"><div class="kpi-label">Total Komisi</div><div class="kpi-value" id="k-total">–</div><div class="kpi-sub" id="k-total-sub"></div></div>
+    <div class="card kpi"><div class="kpi-label">Sudah Dibayar</div><div class="kpi-value" id="k-sudah">–</div><div class="kpi-sub" id="k-sudah-sub"></div></div>
+    <div class="card kpi"><div class="kpi-label">Belum Dibayar</div><div class="kpi-value" id="k-belum">–</div><div class="kpi-sub" id="k-belum-sub"></div></div>
+  </div>
+  <div id="os-komisi"></div>
+</div>
 
 <div class="cek-tabs" role="tablist" aria-label="Tampilan">
   <button type="button" class="cek-tab aktif" role="tab" data-tab="summary">Summary</button>
@@ -17,20 +27,11 @@
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input id="s-cari" type="search" placeholder="Cari SO, project, customer, sales">
     </div>
-    <select class="km-select" id="s-periode"><option value="">Semua periode</option></select>
     <div class="segmen" id="s-status">
       <button type="button" class="aktif" data-v="">Semua</button>
       <button type="button" data-v="0">Belum</button>
       <button type="button" data-v="1">Sudah</button>
     </div>
-  </div>
-  <div class="km-atas" data-os-tempat>
-  <div class="kpi-grid kpi-3">
-    <div class="card kpi"><div class="kpi-label">Total Komisi</div><div class="kpi-value" id="s-k-total">–</div></div>
-    <div class="card kpi"><div class="kpi-label">Sudah Dibayar</div><div class="kpi-value" id="s-k-sudah">–</div></div>
-    <div class="card kpi"><div class="kpi-label">Belum Dibayar</div><div class="kpi-value" id="s-k-belum">–</div></div>
-  </div>
-  <div id="os-komisi"></div>
   </div>
   <div class="card">
     <div class="table-wrap"><table class="tbl" id="tbl-summary"></table></div>
@@ -45,24 +46,13 @@
 </div>
 
 <div data-panel="payment" hidden>
-  <div class="filter-bar card km-bar">
-    <div class="km-bulan">
-      <button type="button" class="btn-icon" id="p-mundur" aria-label="Bulan sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-      <input type="month" id="p-bulan">
-      <button type="button" class="btn-icon" id="p-maju" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-    </div>
-    <button type="button" class="btn" id="p-ubah-sales">
-      <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>Perubahan Sales
-    </button>
-  </div>
-  <div class="km-atas" data-os-tempat>
-  <div class="kpi-grid kpi-3">
-    <div class="card kpi"><div class="kpi-label">Total Komisi</div><div class="kpi-value" id="p-k-total">–</div></div>
-    <div class="card kpi"><div class="kpi-label">Sudah Dibayar</div><div class="kpi-value" id="p-k-sudah">–</div></div>
-    <div class="card kpi"><div class="kpi-label">Penerima</div><div class="kpi-value" id="p-k-orang">–</div></div>
-  </div>
-  </div>
   <div class="card">
+    <div class="card-head">
+      <h3 id="p-judul">Payment</h3>
+      <button type="button" class="btn" id="p-ubah-sales">
+        <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>Perubahan Sales
+      </button>
+    </div>
     <div class="table-wrap"><table class="tbl tbl-klik" id="tbl-payment"></table></div>
   </div>
 </div>
