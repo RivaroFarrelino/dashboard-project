@@ -2301,6 +2301,7 @@ def api_omzet_akumulasi():
             if om is not None:
                 bulan_isi.append({"bulan": b, "omzet": om, "achieve": _achieve(aturan, nama, b, om)})
         rows.append({"sales": nama, "grup": g_.get("kode"), "batas_omzet": g_.get("batas_omzet"),
+                     "manager": (tahun, nama) in aturan.grup_tim or nama in aturan.anggota,
                      "total": sum((x["omzet"] for x in bulan_isi), Decimal(0)), "bulan": bulan_isi})
     rows.sort(key=lambda r: -r["total"])
     return jsonify(tahun=tahun, rows=rows, tutup=tutup, aktif=merk() in KOMISI_BRAND, bulan_ini=date.today().strftime("%Y-%m"))
@@ -2387,6 +2388,202 @@ def api_omzet_closing_batal():
     log.info("Closing omzet %s %s dibuka lagi oleh %s", merk(), bulan, oleh)
     return jsonify(ok=True)
 
+
+
+def _hanya_admin():
+    if g.user is None or g.user["peran"] != "ADMIN":
+        return jsonify(pesan="Anda tidak punya akses untuk halaman ini."), 403
+    return None
+
+
+def _tahun_arg(v):
+    try:
+        t = int(v)
+    except (TypeError, ValueError):
+        return date.today().year
+    return t if 2020 <= t <= 2100 else date.today().year
+
+
+def _grup_brand(tahun):
+    return db.query(
+        "SELECT kode, nama, tipe, batas_omzet, persen_bawah, persen_atas FROM komisi_grup "
+        "WHERE tahun = %s AND brand = %s AND aktif = 1 ORDER BY tipe = 'TIM', kode",
+        (tahun, merk()),
+    )
+
+
+@app.get("/data-sales")
+def page_data_sales():
+    if g.user is None or g.user["peran"] != "ADMIN":
+        return redirect("/")
+    return render_template("data_sales.html", active="data_sales")
+
+
+@app.get("/api/data-sales")
+def api_data_sales():
+    tolak = _hanya_admin()
+    if tolak:
+        return tolak
+    tahun = _tahun_arg(request.args.get("tahun"))
+    grup = _grup_brand(tahun)
+    kode = {x["kode"]: x for x in grup}
+    anggota = db.query(
+        "SELECT a.sales_dim5, a.kode_grup, g.brand FROM komisi_anggota a "
+        "JOIN komisi_grup g ON g.tahun = a.tahun AND g.kode = a.kode_grup WHERE a.tahun = %s AND a.sales_dim5 IS NOT NULL",
+        (tahun,),
+    )
+    manager = sorted({a["sales_dim5"] for a in anggota if a["kode_grup"] in kode and kode[a["kode_grup"]]["tipe"] == "TIM"})
+    tim = {r["sales_dim5"]: r["manager_dim5"] for r in db.query(
+        "SELECT manager_dim5, sales_dim5 FROM komisi_tim_anggota ORDER BY aktif DESC, id")[::-1]}
+    nama = {r["s"] for r in db.query(
+        "SELECT DISTINCT sales_dim5 AS s FROM bc_sales_header WHERE brand = %s AND sales_dim5 IS NOT NULL AND sales_dim5 <> '' "
+        "AND missing_in_bc_since IS NULL", (merk(),))}
+    nama |= {a["sales_dim5"] for a in anggota if a["kode_grup"] in kode}
+    sales = []
+    for n in nama:
+        milik = [a for a in anggota if a["sales_dim5"] == n]
+        sendiri = next((a["kode_grup"] for a in milik if a["kode_grup"] in kode), None)
+        lain = next((a["kode_grup"] for a in milik if a["kode_grup"] not in kode), None)
+        m = tim.get(n)
+        sales.append({"sales": n, "grup": sendiri, "grup_lain": lain, "manager": m if m in manager else None})
+    sales.sort(key=lambda x: (x["grup"] is None, x["sales"]))
+    tahun_list = sorted({r["tahun"] for r in db.query(
+        "SELECT DISTINCT tahun FROM komisi_grup WHERE brand = %s", (merk(),))} | {date.today().year})
+    for x in grup:
+        x["jumlah"] = sum(1 for s_ in sales if s_["grup"] == x["kode"])
+    return jsonify(tahun=tahun, tahun_list=tahun_list, aktif=merk() in KOMISI_BRAND, grup=grup, sales=sales, manager=manager)
+
+
+def _persen_simpan(v):
+    n = _pct_input(v)
+    if n > Decimal("0.2"):
+        raise ValueError
+    return n
+
+
+@app.post("/api/data-sales/grup")
+def api_data_sales_grup():
+    tolak = _hanya_admin()
+    if tolak:
+        return tolak
+    d = request.get_json(silent=True) or {}
+    tahun = _tahun_arg(d.get("tahun"))
+    kode = str(d.get("kode", "")).strip().upper()[:20]
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{0,19}", kode or ""):
+        return jsonify(pesan="Kode grup tidak valid."), 400
+    try:
+        batas = Decimal(str(d.get("batas", "")).replace(".", "").replace(",", "."))
+        bawah = _persen_simpan(d.get("bawah"))
+        atas = _persen_simpan(d.get("atas"))
+        if not batas.is_finite() or batas < 0:
+            raise ValueError
+    except (ValueError, ArithmeticError):
+        return jsonify(pesan="Batas atau persen tidak valid."), 400
+    ada_ = db.query_one("SELECT brand, tipe FROM komisi_grup WHERE tahun = %s AND kode = %s", (tahun, kode))
+    if d.get("baru"):
+        if ada_:
+            return jsonify(pesan="Kode grup sudah dipakai."), 409
+        db.query(
+            "INSERT INTO komisi_grup (tahun, kode, brand, tipe, is_counter, nama, batas_omzet, persen_bawah, persen_atas, aktif) "
+            "VALUES (%s, %s, %s, 'INDIVIDU', 0, %s, %s, %s, %s, 1)",
+            (tahun, kode, merk(), kode, batas, bawah, atas),
+        )
+    else:
+        if not ada_ or ada_["brand"] != merk():
+            return jsonify(pesan="Grup tidak ditemukan."), 404
+        db.query(
+            "UPDATE komisi_grup SET batas_omzet = %s, persen_bawah = %s, persen_atas = %s WHERE tahun = %s AND kode = %s",
+            (batas, bawah, atas, tahun, kode),
+        )
+    _reset_komisi()
+    log.info("Data sales grup %s %s %s batas=%s bawah=%s atas=%s oleh %s", merk(), tahun, kode, batas, bawah, atas, g.user["username"])
+    return jsonify(ok=True)
+
+
+@app.post("/api/data-sales/sales")
+def api_data_sales_sales():
+    tolak = _hanya_admin()
+    if tolak:
+        return tolak
+    d = request.get_json(silent=True) or {}
+    tahun = _tahun_arg(d.get("tahun"))
+    nama = str(d.get("sales", "")).strip()[:20]
+    if not nama:
+        return jsonify(pesan="Nama sales kosong."), 400
+    grup = {x["kode"]: x for x in _grup_brand(tahun)}
+    perintah = []
+    if "grup" in d:
+        kode = d.get("grup") or None
+        if kode and kode not in grup:
+            return jsonify(pesan="Grup tidak ditemukan."), 400
+        lama = db.query_one(
+            "SELECT nama_panggilan FROM komisi_anggota WHERE tahun = %s AND sales_dim5 = %s ORDER BY id LIMIT 1", (tahun, nama))
+        if grup:
+            perintah.append((
+                "DELETE FROM komisi_anggota WHERE tahun = %s AND sales_dim5 = %s AND kode_grup IN ("
+                + ", ".join(["%s"] * len(grup)) + ")",
+                [tahun, nama] + list(grup),
+            ))
+        if kode:
+            perintah.append((
+                "INSERT INTO komisi_anggota (tahun, kode_grup, nama_panggilan, sales_dim5) VALUES (%s, %s, %s, %s)",
+                (tahun, kode, (lama or {}).get("nama_panggilan") or nama, nama),
+            ))
+            if grup[kode]["tipe"] == "TIM":
+                perintah.append(("DELETE FROM komisi_tim_anggota WHERE sales_dim5 = %s AND manager_dim5 <> %s", (nama, nama)))
+    if "manager" in d:
+        manager = d.get("manager") or None
+        semua_manager = [r["sales_dim5"] for r in db.query(
+            "SELECT DISTINCT a.sales_dim5 FROM komisi_anggota a JOIN komisi_grup g ON g.tahun = a.tahun AND g.kode = a.kode_grup "
+            "WHERE g.brand = %s AND g.tipe = 'TIM' AND a.sales_dim5 IS NOT NULL", (merk(),))]
+        if manager and (manager not in semua_manager or manager == nama):
+            return jsonify(pesan="Sales manager tidak valid."), 400
+        if semua_manager:
+            perintah.append((
+                "DELETE FROM komisi_tim_anggota WHERE sales_dim5 = %s AND manager_dim5 IN ("
+                + ", ".join(["%s"] * len(semua_manager)) + ")",
+                [nama] + semua_manager,
+            ))
+        if manager:
+            perintah.append((
+                "INSERT INTO komisi_tim_anggota (manager_dim5, sales_dim5, aktif) VALUES (%s, %s, 1) "
+                "ON DUPLICATE KEY UPDATE aktif = 1",
+                (manager, nama),
+            ))
+    if not perintah:
+        return jsonify(pesan="Tidak ada perubahan."), 400
+    db.transaksi(perintah)
+    _reset_komisi()
+    log.info("Data sales %s %s %s grup=%s manager=%s oleh %s", merk(), tahun, nama, d.get("grup", "-"), d.get("manager", "-"), g.user["username"])
+    return jsonify(ok=True)
+
+
+@app.post("/api/data-sales/salin")
+def api_data_sales_salin():
+    tolak = _hanya_admin()
+    if tolak:
+        return tolak
+    d = request.get_json(silent=True) or {}
+    ke = _tahun_arg(d.get("tahun"))
+    dari = ke - 1
+    if _grup_brand(ke):
+        return jsonify(pesan="Tahun ini sudah punya grup."), 409
+    if not _grup_brand(dari):
+        return jsonify(pesan=f"Tahun {dari} belum punya grup."), 400
+    db.transaksi([
+        ("INSERT INTO komisi_grup (tahun, kode, brand, tipe, is_counter, nama, batas_omzet, persen_bawah, persen_atas, aktif) "
+         "SELECT %s, kode, brand, tipe, is_counter, nama, batas_omzet, persen_bawah, persen_atas, aktif FROM komisi_grup "
+         "WHERE tahun = %s AND brand = %s", (ke, dari, merk())),
+        ("INSERT IGNORE INTO komisi_anggota (tahun, kode_grup, nama_panggilan, sales_dim5) "
+         "SELECT %s, a.kode_grup, a.nama_panggilan, a.sales_dim5 FROM komisi_anggota a "
+         "JOIN komisi_grup g ON g.tahun = a.tahun AND g.kode = a.kode_grup WHERE a.tahun = %s AND g.brand = %s", (ke, dari, merk())),
+        ("INSERT IGNORE INTO komisi_lintas (tahun, brand_dijual, brand_asal_penjual, tipe_penjual, aturan, persen) "
+         "SELECT %s, brand_dijual, brand_asal_penjual, tipe_penjual, aturan, persen FROM komisi_lintas "
+         "WHERE tahun = %s AND brand_dijual = %s", (ke, dari, merk())),
+    ])
+    _reset_komisi()
+    log.info("Data sales %s salin grup %s ke %s oleh %s", merk(), dari, ke, g.user["username"])
+    return jsonify(ok=True)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), debug=False)
