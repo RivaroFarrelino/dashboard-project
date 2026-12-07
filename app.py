@@ -1983,7 +1983,7 @@ def _hitung_komisi(where_sql="", params=()):
             grup, pct = grup_tim, pct_tim
             grup_tim, pct_tim = None, None
         if r["sales_now"] in aturan.nonaktif:
-            grup, pct = None, None
+            grup, pct, grup_tim, pct_tim = None, None, None, None
         dpp = Decimal(r["dpp"] or 0)
         r.update(
             grup=grup, pct=pct, nilai=_bulat(dpp * pct) if pct is not None else None,
@@ -2000,7 +2000,7 @@ def _segarkan_komisi(paksa=False):
         "SELECT DATE_FORMAT(MAX(finished_at), '%%Y-%%m-%%d %%H:%%i:%%s') AS t FROM app_sync_log WHERE brand = %s AND status = 'OK'",
         (merk(),),
     ) or {}
-    tanda = f"{sync.get('t') or '-'}|p5"
+    tanda = f"{sync.get('t') or '-'}|p6"
 
     def masih_segar():
         stamp = db.query_one(
