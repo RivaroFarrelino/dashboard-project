@@ -1024,10 +1024,11 @@ span.km-status:hover { border-color: transparent; }
 .km-cek { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .km-cek-aksi { display: flex; gap: 6px; }
 .km-kirim { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-.km-kirim-judul { padding: 9px 12px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
-.km-kirim-baris { display: grid; grid-template-columns: minmax(150px, 1fr) 110px 150px minmax(150px, 1fr); gap: 12px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+.km-kirim-baris.km-kirim-judul { background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; border-top: 0; }
+.km-kirim-baris { display: grid; grid-template-columns: minmax(190px, 1fr) minmax(220px, 2fr) 150px minmax(160px, 1fr); gap: 12px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 13px; }
 .km-kirim-baris .num { text-align: right; font-variant-numeric: tabular-nums; }
-.km-kirim-baris .small { text-align: right; }
+.km-kirim-baris > .small { text-align: right; }
+.km-kirim-baris span { min-width: 0; white-space: normal; }
 .modal-box.modal-dt { width: min(1300px, 100%); }
 .modal-dt .modal-head h3 { font-size: 20px; letter-spacing: .01em; }
 .dt-form { display: flex; flex-direction: column; gap: 16px; }
