@@ -1039,14 +1039,12 @@ span.km-status:hover { border-color: transparent; }
 select.dt-in:disabled { appearance: none; opacity: 1; }
 .dt-tbl td { vertical-align: top; padding: 8px; }
 .dt-tbl th { padding: 9px 8px; }
-.dt-tbl td:nth-child(2) { width: 330px; min-width: 260px; }
-.dt-tbl td:nth-child(3) { width: 140px; min-width: 130px; }
 .dt-tbl td.dt-aksi { white-space: nowrap; }
-.dt-tbl td:nth-child(5) { min-width: 260px; }
+.dt-tbl { table-layout: fixed; min-width: 900px; }
 .dt-tbl td { white-space: normal; }
 .dt-ta { display: block; resize: none; overflow: hidden; height: 34px; min-height: 34px; padding: 7px 10px !important; line-height: 18px; white-space: pre-wrap; }
 .dt-tbl .dt-in { height: 34px; font-size: 13px; padding: 0 10px; }
-.dt-tbl .dt-nilai { width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
+.dt-tbl .dt-nilai { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
 .dt-tbl .dt-nilai.diubah { border-color: var(--accent); background: var(--accent-soft); }
 .dt-tbl tfoot td { background: var(--surface-2); padding: 10px 8px; border-bottom: 0; }
 .dt-tbl tfoot .num b { padding-right: 11px; font-variant-numeric: tabular-nums; }
@@ -1060,3 +1058,6 @@ select.dt-in:disabled { appearance: none; opacity: 1; }
 @media (max-width: 720px) {
   .km-kirim-baris { grid-template-columns: 1fr 1fr; }
 }
+.dt-tbl tr.dt-grup td { background: var(--surface-2); padding: 8px 12px; border-top: 1px solid var(--border); }
+.dt-tbl tr.dt-grup td b { font-size: 13px; }
+.dt-tbl tr.dt-grup td.num b { padding-right: 11px; font-variant-numeric: tabular-nums; }
