@@ -677,8 +677,13 @@ async function bukaUbahSales(sales) {
   }
 }
 
+function linkUnduh() {
+  $('k-unduh').href = `/api/komisi/export?periode=${encodeURIComponent(state.bulan)}`;
+}
+
 function gantiBulan(b) {
   state.bulan = b;
+  linkUnduh();
   try { localStorage.setItem('komisi_bulan', b); } catch (e) {}
   state.s.halaman = 1;
   kosongkanPilih();
@@ -849,6 +854,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   try { simpan = localStorage.getItem('komisi_bulan') || ''; } catch (e) {}
   state.bulan = /^\d{4}-\d{2}$/.test(simpan) && simpan <= bulanIni() ? simpan : geserBulan(bulanIni(), -1);
   pilihBulan($('bulan-pilih'), { nilai: state.bulan, maks: bulanIni(), ubah: gantiBulan });
+  linkUnduh();
   state.os = OmzetSales($('os-komisi'), state.bulan, { tanpaNavigasi: true });
   state.os.set();
   await muatInfo();
