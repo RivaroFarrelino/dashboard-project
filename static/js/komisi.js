@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const state = {
-  tab: 'summary', info: null,
+  tab: 'summary', info: null, bulan: '', os: null,
   s: { halaman: 1, status: '', data: null, urut: 0, pilih: new Map(), semua: false, filterPilih: null },
   p: { bulan: '', data: null, urut: 0 },
   detail: null,
@@ -54,17 +54,12 @@ async function muatInfo() {
   }
   const i = state.info;
   if (!i.aktif) tampilPesan('Brand ini belum punya aturan komisi.');
-  const sel = $('s-periode');
-  const pilih = sel.value;
-  sel.innerHTML = '<option value="">Semua periode</option>' + i.periode.map(p => `<option value="${esc(p)}">${namaBulan(p)}</option>`).join('');
-  sel.value = pilih;
-  if (!state.p.bulan) state.p.bulan = geserBulan(i.bulan || bulanIni(), -1);
 }
 
 async function muatSummary() {
   const no = ++state.s.urut;
   const p = new URLSearchParams({
-    q: $('s-cari').value.trim(), periode: $('s-periode').value, status: state.s.status,
+    q: $('s-cari').value.trim(), periode: state.bulan, status: state.s.status,
     halaman: state.s.halaman
   });
   $('tbl-summary').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
@@ -83,10 +78,7 @@ async function muatSummary() {
 const bisaPilih = r => !Number(r.dibayar) && ada(r.sales);
 
 function renderSummary() {
-  const { rows, total, halaman, ukuran, nilai, dibayar } = state.s.data;
-  $('s-k-total').textContent = ringkas(nilai);
-  $('s-k-sudah').textContent = ringkas(dibayar);
-  $('s-k-belum').textContent = ringkas(Number(nilai) - Number(dibayar));
+  const { rows, total, halaman, ukuran } = state.s.data;
   const awal = total ? (halaman - 1) * ukuran + 1 : 0;
   $('s-info').textContent = total ? `${fmtAngka.format(awal)}–${fmtAngka.format(awal + rows.length - 1)} dari ${fmtAngka.format(total)}` : '';
   $('s-prev').disabled = halaman <= 1;
@@ -124,7 +116,7 @@ function renderSummary() {
   renderPilih();
 }
 
-const filterSummary = () => ({ q: $('s-cari').value.trim(), periode: $('s-periode').value, status: state.s.status });
+const filterSummary = () => ({ q: $('s-cari').value.trim(), periode: state.bulan, status: state.s.status });
 
 function kosongkanPilih() {
   state.s.pilih.clear();
@@ -161,10 +153,9 @@ function renderPilih() {
 
 async function muatPayment() {
   const no = ++state.p.urut;
-  $('p-bulan').value = state.p.bulan;
   $('tbl-payment').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
   try {
-    const d = await ambilJson(`/api/komisi/payment?periode=${state.p.bulan}`);
+    const d = await ambilJson(`/api/komisi/payment?periode=${state.bulan}`);
     if (no !== state.p.urut) return;
     state.p.data = d;
     renderPayment();
@@ -177,13 +168,17 @@ async function muatPayment() {
 
 function renderPayment() {
   const rows = state.p.data.rows;
-  const total = rows.reduce((a, r) => a + Number(r.total || 0), 0);
-  const sudah = rows.reduce((a, r) => a + Number(r.nilai_dibayar || 0), 0);
-  $('p-k-total').textContent = ringkas(total);
-  $('p-k-sudah').textContent = ringkas(sudah);
-  $('p-k-orang').textContent = fmtAngka.format(rows.length);
+  const jml = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const total = jml('total'), sudah = jml('nilai_dibayar'), nBaris = jml('n_baris'), nBayar = jml('n_dibayar');
+  $('k-total').textContent = ringkas(total);
+  $('k-total-sub').textContent = rows.length ? `Sales ${fmtAngka.format(jml('individu'))} · Tim ${fmtAngka.format(jml('tim'))}` : namaBulan(state.bulan);
+  $('k-sudah').textContent = ringkas(sudah);
+  $('k-sudah-sub').textContent = `${fmtAngka.format(nBayar)} dari ${fmtAngka.format(nBaris)} komisi`;
+  $('k-belum').textContent = ringkas(total - sudah);
+  $('k-belum-sub').textContent = `${fmtAngka.format(nBaris - nBayar)} komisi · ${fmtAngka.format(rows.length)} penerima`;
+  $('p-judul').textContent = `Payment ${namaBulan(state.bulan)}`;
   if (!rows.length) {
-    $('tbl-payment').innerHTML = `<tbody><tr><td class="loading">Tidak ada pelunasan di ${namaBulan(state.p.bulan)}.</td></tr></tbody>`;
+    $('tbl-payment').innerHTML = `<tbody><tr><td class="loading">Tidak ada pelunasan di ${namaBulan(state.bulan)}.</td></tr></tbody>`;
     return;
   }
   $('tbl-payment').innerHTML = `
@@ -220,7 +215,7 @@ function tutupModal(el) {
 async function bukaSales(penerima) {
   state.detail = { penerima, rows: [] };
   $('m-sales-judul').textContent = penerima || 'Tanpa nama';
-  $('m-sales-sub').textContent = namaBulan(state.p.bulan);
+  $('m-sales-sub').textContent = namaBulan(state.bulan);
   $('m-sales-isi').innerHTML = '<div class="loading">Memuat…</div>';
   $('m-sales-foot').hidden = true;
   bukaModal('m-sales');
@@ -230,7 +225,7 @@ async function bukaSales(penerima) {
 async function muatDetail() {
   const { penerima } = state.detail;
   try {
-    const d = await ambilJson(`/api/komisi/payment/detail?${new URLSearchParams({ periode: state.p.bulan, penerima })}`);
+    const d = await ambilJson(`/api/komisi/payment/detail?${new URLSearchParams({ periode: state.bulan, penerima })}`);
     state.detail.rows = d.rows;
     renderDetail();
   } catch (e) {
@@ -285,7 +280,8 @@ function hitungPilih() {
 }
 
 async function ulangSemua() {
-  const tugas = [state.tab === 'summary' ? muatSummary() : muatPayment()];
+  const tugas = [muatPayment()];
+  if (state.tab === 'summary') tugas.push(muatSummary());
   if (!$('m-sales').hidden) tugas.push(muatDetail());
   await Promise.all(tugas);
 }
@@ -381,11 +377,11 @@ async function simpanBayar() {
 
 async function bukaUbahSales(sales) {
   $('m-ubah-judul').textContent = 'Perubahan Sales';
-  $('m-ubah-sub').textContent = [namaBulan(state.p.bulan), sales].filter(Boolean).join(' · ');
+  $('m-ubah-sub').textContent = [namaBulan(state.bulan), sales].filter(Boolean).join(' · ');
   $('m-ubah-isi').innerHTML = '<div class="loading">Memuat…</div>';
   bukaModal('m-ubah');
   try {
-    const d = await ambilJson(`/api/perubahan/sales?${new URLSearchParams({ periode: state.p.bulan, sales: sales || '' })}`);
+    const d = await ambilJson(`/api/perubahan/sales?${new URLSearchParams({ periode: state.bulan, sales: sales || '' })}`);
     if (!d.rows.length) {
       $('m-ubah-isi').innerHTML = '<div class="loading">Tidak ada perubahan sales.</div>';
       return;
@@ -414,18 +410,25 @@ async function bukaUbahSales(sales) {
   }
 }
 
+function gantiBulan(b) {
+  state.bulan = b;
+  try { localStorage.setItem('komisi_bulan', b); } catch (e) {}
+  state.s.halaman = 1;
+  kosongkanPilih();
+  state.os.set(b);
+  muatPayment();
+  if (state.tab === 'summary') muatSummary();
+}
+
 function pilihTab(tab, simpan) {
   if (tab !== 'summary') kosongkanPilih();
   if (!['summary', 'payment'].includes(tab)) tab = 'summary';
   state.tab = tab;
   document.querySelectorAll('.cek-tab').forEach(b => b.classList.toggle('aktif', b.dataset.tab === tab));
   document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== tab; });
-  const tempat = document.querySelector(`[data-panel="${tab}"] [data-os-tempat]`);
-  if (tempat && $('os-komisi').parentNode !== tempat) tempat.appendChild($('os-komisi'));
   if (simpan) history.replaceState(null, '', `#${tab}`);
   tampilPesan(state.info && !state.info.aktif ? 'Brand ini belum punya aturan komisi.' : '');
   if (tab === 'summary') muatSummary();
-  else muatPayment();
 }
 
 function segmen(id, kunci) {
@@ -443,7 +446,6 @@ function segmen(id, kunci) {
 document.addEventListener('DOMContentLoaded', async () => {
   let t = null;
   $('s-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.s.halaman = 1; kosongkanPilih(); muatSummary(); }, 350); });
-  $('s-periode').addEventListener('change', () => { state.s.halaman = 1; kosongkanPilih(); muatSummary(); });
   $('tbl-summary').addEventListener('change', e => {
     const d = state.s.data;
     const bisa = d.rows.filter(bisaPilih);
@@ -476,9 +478,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('s-next').addEventListener('click', () => { state.s.halaman += 1; muatSummary(); });
   document.querySelectorAll('.cek-tab').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab !== state.tab) pilihTab(b.dataset.tab, true); }));
 
-  $('p-bulan').addEventListener('change', () => { if ($('p-bulan').value) { state.p.bulan = $('p-bulan').value; muatPayment(); } });
-  $('p-mundur').addEventListener('click', () => { state.p.bulan = geserBulan(state.p.bulan, -1); muatPayment(); });
-  $('p-maju').addEventListener('click', () => { state.p.bulan = geserBulan(state.p.bulan, 1); muatPayment(); });
   $('p-ubah-sales').addEventListener('click', () => bukaUbahSales(''));
   $('tbl-payment').addEventListener('click', e => {
     const u = e.target.closest('[data-ubah]');
@@ -525,7 +524,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (buka) tutupModal(buka);
   });
 
+  let simpan = '';
+  try { simpan = localStorage.getItem('komisi_bulan') || ''; } catch (e) {}
+  state.bulan = /^\d{4}-\d{2}$/.test(simpan) && simpan <= bulanIni() ? simpan : geserBulan(bulanIni(), -1);
+  pilihBulan($('bulan-pilih'), { nilai: state.bulan, maks: bulanIni(), ubah: gantiBulan });
+  state.os = OmzetSales($('os-komisi'), state.bulan);
+  state.os.set();
   await muatInfo();
-  OmzetSales($('os-komisi'), geserBulan((state.info && state.info.bulan) || bulanIni(), -1)).set();
+  muatPayment();
   pilihTab(location.hash.slice(1), false);
 });
