@@ -984,3 +984,25 @@ span.km-status:hover { border-color: transparent; }
 .bp-grid button:hover:not(:disabled) { background: var(--surface-2); }
 .bp-grid button.aktif { background: var(--accent); color: #fff; font-weight: 600; }
 .bp-grid button:disabled { color: var(--muted); opacity: .5; cursor: default; }
+.ds-tahun { min-width: 110px; }
+.ds-grup { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.ds-kartu { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); transition: border-color .12s; }
+.ds-kartu.tim { background: var(--surface-2); }
+.ds-kartu.baru { border-style: dashed; }
+.ds-kartu.diubah { border-color: var(--accent); }
+.ds-kartu-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; }
+.ds-kode { width: 100%; border: 0; border-bottom: 1px dashed var(--border); background: transparent; font: inherit; font-weight: 700; color: var(--text); padding: 2px 0; text-transform: uppercase; }
+.ds-kode:focus { outline: none; border-bottom-color: var(--accent); }
+.ds-kode::placeholder { text-transform: none; font-weight: 500; color: var(--muted); }
+.ds-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+.ds-dua { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ds-input { display: flex; align-items: center; height: 36px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); overflow: hidden; }
+.ds-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ds-input i { font-style: normal; color: var(--muted); font-size: 13px; padding: 0 10px; }
+.ds-input.rp i { padding-right: 0; }
+.ds-input.pct i { padding-left: 0; }
+.ds-input input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--text); padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.ds-input input:focus { outline: none; }
+.ds-simpan { align-self: flex-end; height: 34px; }
+#ds-sales select { min-width: 190px; }
+.os-mgr { color: var(--accent); font-weight: 600; }
