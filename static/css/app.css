@@ -1019,3 +1019,59 @@ span.km-status:hover { border-color: transparent; }
 .ds-toggle input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-soft); }
 .ds-toggle b { font-weight: 500; color: var(--muted); }
 .ds-toggle input:checked ~ b { color: var(--text); }
+.km-pay tbody.km-grup + tbody.km-grup tr.km-p td { border-top: 1px solid var(--border); }
+.km-pay tbody.km-grup tr td { border-bottom: 0; }
+.km-pay tr.km-p { cursor: pointer; }
+.km-pay tr.km-p:hover td { background: var(--surface-2); }
+.km-pay tr.km-p:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.km-pay tbody.buka tr.km-p td { background: var(--surface-2); }
+.km-pay tr.km-r { display: none; cursor: pointer; }
+.km-pay tbody.buka tr.km-r { display: table-row; }
+.km-pay tr.km-r td { background: var(--surface-2); color: var(--muted); padding-top: 6px; padding-bottom: 6px; }
+.km-pay tr.km-r td:nth-child(2) { padding-left: 26px; color: var(--text); }
+.km-pay tr.km-r td.num { color: var(--text); }
+.km-pay tr.km-r:hover td { background: var(--accent-soft); }
+.km-pay tbody.buka tr.km-r:last-child td { padding-bottom: 12px; }
+.km-pay .km-chev { width: 36px; text-align: center; }
+.km-pay .km-chev svg { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; transition: transform .15s; vertical-align: middle; }
+.km-pay tbody.buka .km-chev svg { transform: rotate(90deg); }
+.km-lunas { color: var(--green); font-size: 12px; font-weight: 600; }
+.km-cek { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.km-cek-aksi { display: flex; gap: 6px; }
+.km-kirim { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.km-kirim-judul { padding: 9px 12px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.km-kirim-baris { display: grid; grid-template-columns: minmax(150px, 1fr) 110px 150px minmax(150px, 1fr); gap: 12px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+.km-kirim-baris .num { text-align: right; font-variant-numeric: tabular-nums; }
+.km-kirim-baris .small { text-align: right; }
+.modal-box.modal-dt { width: min(1300px, 100%); }
+.modal-dt .modal-head h3 { font-size: 20px; letter-spacing: .01em; }
+.dt-form { display: flex; flex-direction: column; gap: 16px; }
+.dt-f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text); }
+.dt-f > span i, .dt-tbl th i { font-style: normal; color: var(--red); margin-right: 3px; }
+.dt-in { width: 100%; height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 14px; background: var(--surface); color: var(--text); }
+.dt-in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dt-in:disabled, .dt-in[readonly] { background: var(--surface-2); color: var(--text); }
+select.dt-in:disabled { appearance: none; opacity: 1; }
+.dt-tbl td { vertical-align: top; padding: 8px; }
+.dt-tbl th { padding: 9px 8px; }
+.dt-tbl td:nth-child(2) { width: 330px; min-width: 260px; }
+.dt-tbl td:nth-child(3) { width: 140px; min-width: 130px; }
+.dt-tbl td.dt-aksi { white-space: nowrap; }
+.dt-tbl td:nth-child(5) { min-width: 260px; }
+.dt-tbl td { white-space: normal; }
+.dt-ta { display: block; resize: none; overflow: hidden; height: 34px; min-height: 34px; padding: 7px 10px !important; line-height: 18px; white-space: pre-wrap; }
+.dt-tbl .dt-in { height: 34px; font-size: 13px; padding: 0 10px; }
+.dt-tbl .dt-nilai { width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
+.dt-tbl .dt-nilai.diubah { border-color: var(--accent); background: var(--accent-soft); }
+.dt-tbl tfoot td { background: var(--surface-2); padding: 10px 8px; border-bottom: 0; }
+.dt-tbl tfoot .num b { padding-right: 11px; font-variant-numeric: tabular-nums; }
+.dt-no { width: 32px; text-align: center; color: var(--muted); padding-top: 16px !important; }
+.dt-aksi { width: 64px; white-space: nowrap; padding-top: 13px !important; }
+.dt-aksi .ds-hapus { display: inline-grid; }
+.dt-aksi .ds-hapus[data-dt="salin"]:hover { background: var(--accent-soft); color: var(--accent); }
+.dt-so { font-size: 11px; color: var(--muted); margin-top: 4px; padding-left: 2px; }
+.dt-tambah { margin-top: 10px; align-self: flex-start; }
+#dt-grand { font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .km-kirim-baris { grid-template-columns: 1fr 1fr; }
+}
