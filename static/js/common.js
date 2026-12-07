@@ -171,3 +171,53 @@ const nilaiField = (field, v) => {
 };
 
 const sumberField = r => (r.sumber === 'BC' ? 'BC' : esc(r.oleh || '–'));
+function pilihBulan(el, opsi) {
+  const NAMA = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const st = { nilai: opsi.nilai, tahun: Number(opsi.nilai.slice(0, 4)) };
+  el.classList.add('bp');
+  el.innerHTML = `
+    <button type="button" class="bp-tombol" aria-haspopup="dialog" aria-expanded="false">
+      <span class="bp-teks"></span>
+      <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    </button>
+    <div class="bp-pop" role="dialog" aria-label="Pilih bulan" hidden>
+      <div class="bp-head">
+        <button type="button" class="btn-icon" data-bp-th="-1" aria-label="Tahun sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <b class="bp-tahun"></b>
+        <button type="button" class="btn-icon" data-bp-th="1" aria-label="Tahun berikutnya"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="bp-grid"></div>
+    </div>`;
+  const tombol = el.querySelector('.bp-tombol');
+  const pop = el.querySelector('.bp-pop');
+  const maks = () => opsi.maks || '9999-12';
+  function render() {
+    el.querySelector('.bp-teks').textContent = `${PANJANG[Number(st.nilai.slice(5)) - 1]} ${st.nilai.slice(0, 4)}`;
+    el.querySelector('.bp-tahun').textContent = st.tahun;
+    el.querySelector('[data-bp-th="1"]').disabled = `${st.tahun + 1}-01` > maks();
+    el.querySelector('.bp-grid').innerHTML = NAMA.map((n, i) => {
+      const b = `${st.tahun}-${String(i + 1).padStart(2, '0')}`;
+      return `<button type="button" data-bp="${b}" class="${b === st.nilai ? 'aktif' : ''}"${b > maks() ? ' disabled' : ''}>${n}</button>`;
+    }).join('');
+  }
+  function buka(ya) {
+    pop.hidden = !ya;
+    tombol.setAttribute('aria-expanded', ya ? 'true' : 'false');
+    if (ya) { st.tahun = Number(st.nilai.slice(0, 4)); render(); }
+  }
+  tombol.addEventListener('click', () => buka(pop.hidden));
+  el.addEventListener('click', e => {
+    const th = e.target.closest('[data-bp-th]');
+    if (th) { st.tahun += Number(th.dataset.bpTh); render(); return; }
+    const b = e.target.closest('[data-bp]');
+    if (b && !b.disabled) {
+      buka(false);
+      if (b.dataset.bp !== st.nilai) { st.nilai = b.dataset.bp; render(); opsi.ubah(st.nilai); }
+    }
+  });
+  document.addEventListener('click', e => { if (!el.contains(e.target)) buka(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) buka(false); });
+  render();
+  return { set(v) { st.nilai = v; render(); } };
+}
