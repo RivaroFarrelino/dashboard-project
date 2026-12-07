@@ -1061,3 +1061,5 @@ select.dt-in:disabled { appearance: none; opacity: 1; }
 .dt-tbl tr.dt-grup td { background: var(--surface-2); padding: 8px 12px; border-top: 1px solid var(--border); }
 .dt-tbl tr.dt-grup td b { font-size: 13px; }
 .dt-tbl tr.dt-grup td.num b { padding-right: 11px; font-variant-numeric: tabular-nums; }
+.dt-angka { font-variant-numeric: tabular-nums; }
+.dt-in.salah { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
