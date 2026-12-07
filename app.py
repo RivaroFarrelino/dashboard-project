@@ -5,11 +5,14 @@ import os
 import re
 import secrets
 import time
+import zipfile
+from io import BytesIO
+from xml.sax.saxutils import escape as xml_esc
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from urllib import error as urlerror, request as urlrequest
 
-from flask import Flask, g, jsonify, redirect, render_template, request, session
+from flask import Flask, Response, g, jsonify, redirect, render_template, request, session
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 
@@ -2056,6 +2059,180 @@ def _segarkan_komisi(paksa=False):
 
 def _reset_komisi():
     db.query("DELETE FROM app_sync_cursor WHERE entity = 'komisi_segar' AND brand = %s", (merk(),))
+
+
+POLA_XML_BURUK = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+MAKS_BARIS_XLSX = 50000
+
+
+def _kol_xlsx(i):
+    n = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        n = chr(65 + r) + n
+    return n
+
+
+def _gaya_attr(gaya):
+    return f' s="{gaya}"' if gaya else ""
+
+
+def _sel_xlsx(ref, v, gaya=0):
+    if v is None or v == "":
+        return f'<c r="{ref}"{_gaya_attr(gaya)}/>'
+    if isinstance(v, bool):
+        v = int(v)
+    if isinstance(v, (int, float, Decimal)) and not isinstance(v, bool):
+        angka_ = float(v)
+        if math.isfinite(angka_):
+            bulat = angka_.is_integer()
+            gaya_n = 3 if gaya == 1 else (2 if bulat else 4)
+            return f'<c r="{ref}" s="{gaya_n}"><v>{int(angka_) if bulat else repr(angka_)}</v></c>'
+    teks_ = POLA_XML_BURUK.sub("", str(v))[:32000]
+    return f'<c r="{ref}" t="inlineStr"{_gaya_attr(gaya)}><is><t xml:space="preserve">{xml_esc(teks_)}</t></is></c>'
+
+
+def _xlsx(sheets):
+    buf = BytesIO()
+    nama_pakai = set()
+    lembar = []
+    for i, sh in enumerate(sheets, 1):
+        nama = re.sub(r"[\[\]:*?/\\]", " ", str(sh.get("nama") or f"Sheet{i}")).strip()[:31] or f"Sheet{i}"
+        while nama.lower() in nama_pakai:
+            nama = (nama[:28] + f" {i}")[:31]
+        nama_pakai.add(nama.lower())
+        kolom = [str(k) for k in sh.get("kolom") or []]
+        baris = list(sh.get("baris") or [])[:MAKS_BARIS_XLSX]
+        total = sh.get("total")
+        lebar = [min(60, max(10, len(k) + 2)) for k in kolom]
+        for b in baris[:500]:
+            for j, v in enumerate(b[:len(kolom)]):
+                panjang = len(f"{v:,.0f}") if isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) else len(str(v or ""))
+                lebar[j] = min(60, max(lebar[j], panjang + 2))
+        xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+               '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+               '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>']
+        if lebar:
+            xml.append("<cols>" + "".join(f'<col min="{j + 1}" max="{j + 1}" width="{w}" customWidth="1"/>' for j, w in enumerate(lebar)) + "</cols>")
+        xml.append("<sheetData>")
+        xml.append('<row r="1">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}1", k, 1) for j, k in enumerate(kolom)) + "</row>")
+        r = 1
+        for b in baris:
+            r += 1
+            xml.append(f'<row r="{r}">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}{r}", v) for j, v in enumerate(list(b)[:len(kolom)])) + "</row>")
+        if total:
+            r += 1
+            xml.append(f'<row r="{r}">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}{r}", v, 1) for j, v in enumerate(list(total)[:len(kolom)])) + "</row>")
+        xml.append("</sheetData>")
+        if kolom and baris:
+            xml.append(f'<autoFilter ref="A1:{_kol_xlsx(len(kolom) - 1)}{len(baris) + 1}"/>')
+        xml.append("</worksheet>")
+        lembar.append((nama, "".join(xml)))
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml",
+                   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Default Extension="xml" ContentType="application/xml"/>'
+                   '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                   '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+                   + "".join(f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                             for i in range(1, len(lembar) + 1)) + "</Types>")
+        z.writestr("_rels/.rels",
+                   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr("xl/workbook.xml",
+                   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                   + "".join(f'<sheet name="{xml_esc(n, {chr(34): "&quot;"})}" sheetId="{i}" r:id="rId{i}"/>' for i, (n, _) in enumerate(lembar, 1))
+                   + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels",
+                   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   + "".join(f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>'
+                             for i in range(1, len(lembar) + 1))
+                   + f'<Relationship Id="rId{len(lembar) + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
+        z.writestr("xl/styles.xml",
+                   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                   '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.##"/></numFmts>'
+                   '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+                   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+                   '<fill><patternFill patternType="solid"><fgColor rgb="FFEEF0F4"/><bgColor indexed="64"/></patternFill></fill></fills>'
+                   '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+                   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+                   '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+                   '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+                   '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+                   '<xf numFmtId="3" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>'
+                   '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+                   '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
+        for i, (_, xml) in enumerate(lembar, 1):
+            z.writestr(f"xl/worksheets/sheet{i}.xml", xml)
+    return buf.getvalue()
+
+
+def _kirim_xlsx(sheets, nama_file):
+    aman = re.sub(r"[^A-Za-z0-9._-]+", "_", nama_file).strip("_")[:120] or "export"
+    return Response(_xlsx(sheets), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{aman}.xlsx"'})
+
+
+@app.post("/api/export/xlsx")
+def api_export_xlsx():
+    data = request.get_json(silent=True) or {}
+    sheets = data.get("sheets")
+    if not isinstance(sheets, list) or not sheets or len(sheets) > 10:
+        return jsonify(pesan="Data export tidak valid."), 400
+    bersih = []
+    for sh in sheets:
+        if not isinstance(sh, dict) or not isinstance(sh.get("kolom"), list) or not isinstance(sh.get("baris"), list):
+            return jsonify(pesan="Data export tidak valid."), 400
+        if len(sh["baris"]) > MAKS_BARIS_XLSX:
+            return jsonify(pesan=f"Maksimal {MAKS_BARIS_XLSX} baris per sheet."), 400
+        bersih.append({"nama": sh.get("nama"), "kolom": sh["kolom"][:200],
+                       "baris": [b for b in sh["baris"] if isinstance(b, list)],
+                       "total": sh.get("total") if isinstance(sh.get("total"), list) else None})
+    log.info("Export xlsx %s: %s sheet, %s baris, oleh %s", data.get("nama"), len(bersih),
+             sum(len(s["baris"]) for s in bersih), g.user["username"] if g.user else "-")
+    return _kirim_xlsx(bersih, str(data.get("nama") or "export"))
+
+
+@app.get("/api/komisi/export")
+def api_komisi_export():
+    periode = request.args.get("periode", "")
+    if not POLA_PERIODE.match(periode):
+        return jsonify(pesan="Pilih bulan terlebih dahulu."), 400
+    _segarkan_komisi()
+    label = _periode_label(periode)
+    rows = db.query(SQL_KOMISI + "WHERE k.brand = %s AND k.periode = %s ORDER BY k.lunas_date, k.so_no, k.jenis",
+                    (merk(), periode))
+    pct = lambda v: f"{float(v) * 100:g}%" if v is not None else ""
+    detail = [[r["so_no"], r["project_code"], r["project_name"], r["customer"], "Tim" if r["jenis"] == "TIM" else "Sales",
+               r["penerima"], r["sales"], r["sales_omzet"], r["kontrak"], r["dpp"], r["grup"], pct(r["pct"]), r["nilai"],
+               r["bulan_omzet"], r["lunas_date"].isoformat() if r["lunas_date"] else "",
+               "Sudah" if int(r["dibayar"] or 0) else "Belum", r["approval_no"] or "", r["dibayar_oleh"] or "", r["dibayar_pada"] or ""]
+              for r in rows]
+    per = {}
+    for r in rows:
+        x = per.setdefault(r["penerima"] or "", {"so": set(), "sales": 0, "tim": 0, "dibayar": 0})
+        x["so"].add(r["so_no"])
+        x["tim" if r["jenis"] == "TIM" else "sales"] += float(r["nilai"] or 0)
+        if int(r["dibayar"] or 0):
+            x["dibayar"] += float(r["nilai"] or 0)
+    payment = sorted(([p, len(x["so"]), x["sales"], x["tim"], x["sales"] + x["tim"], x["dibayar"], x["sales"] + x["tim"] - x["dibayar"]]
+                      for p, x in per.items()), key=lambda b: -b[4])
+    jml = lambda i: sum(b[i] for b in payment)
+    return _kirim_xlsx([
+        {"nama": f"Payment {label}", "kolom": ["Penerima", "SO", "Komisi Sales", "Komisi Tim", "Total", "Sudah Dibayar", "Belum Dibayar"],
+         "baris": payment, "total": ["Total", "", jml(2), jml(3), jml(4), jml(5), jml(6)]},
+        {"nama": f"Detail {label}", "kolom": ["SO", "Kode Project", "Nama Project", "Customer", "Jenis", "Penerima", "Sales", "Sales Omzet",
+                                               "Kontrak", "DPP", "Grup", "%", "Komisi", "Bulan Omzet", "Tgl Lunas", "Status",
+                                               "Approval No", "Dibayar Oleh", "Dibayar Pada"],
+         "baris": detail, "total": ["Total"] + [""] * 11 + [sum(float(b[12] or 0) for b in detail)]},
+    ], f"komisi-{merk().lower()}-{periode}")
+
+
+def _periode_label(periode):
+    return f"{BULAN_ID[int(periode[5:]) - 1][:3].title()} {periode[:4]}"
 
 
 @app.get("/komisi")
