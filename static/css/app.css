@@ -1064,3 +1064,5 @@ select.dt-in:disabled { appearance: none; opacity: 1; }
 .dt-tbl tr.dt-grup td.num b { padding-right: 11px; font-variant-numeric: tabular-nums; }
 .dt-angka { font-variant-numeric: tabular-nums; }
 .dt-in.salah { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+button.km-status.sudah:hover { background: var(--red-soft); color: var(--red); border-color: transparent; }
+button.km-status.sudah:hover::before { background: var(--red); }
