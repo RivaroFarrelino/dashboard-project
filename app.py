@@ -2527,7 +2527,7 @@ def api_komisi_dingtalk():
     if hasil == "GAGAL":
         _lepas_bayar(kode, oleh, "GAGAL", balas)
         log.warning("Komisi DingTalk %s gagal: %s", kode, balas)
-        return jsonify(pesan=balas), 502
+        return jsonify(pesan=balas), 422
     db.query("UPDATE app_komisi_bayar SET status = 'CEK' WHERE kode = %s", (kode,))
     log.warning("Komisi DingTalk %s belum ada balasan, status CEK", kode)
     return jsonify(ok=False, cek=True, kode=kode,
