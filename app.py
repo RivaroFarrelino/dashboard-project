@@ -2501,6 +2501,26 @@ def api_data_sales_grup():
     return jsonify(ok=True)
 
 
+@app.post("/api/data-sales/grup/hapus")
+def api_data_sales_grup_hapus():
+    tolak = _hanya_admin()
+    if tolak:
+        return tolak
+    d = request.get_json(silent=True) or {}
+    tahun = _tahun_arg(d.get("tahun"))
+    kode = str(d.get("kode", "")).strip()[:20]
+    ada_ = db.query_one("SELECT brand FROM komisi_grup WHERE tahun = %s AND kode = %s", (tahun, kode))
+    if not ada_ or ada_["brand"] != merk():
+        return jsonify(pesan="Grup tidak ditemukan."), 404
+    db.transaksi([
+        ("DELETE FROM komisi_anggota WHERE tahun = %s AND kode_grup = %s", (tahun, kode)),
+        ("DELETE FROM komisi_grup WHERE tahun = %s AND kode = %s", (tahun, kode)),
+    ])
+    _reset_komisi()
+    log.info("Data sales %s hapus grup %s %s oleh %s", merk(), tahun, kode, g.user["username"])
+    return jsonify(ok=True)
+
+
 @app.post("/api/data-sales/sales")
 def api_data_sales_sales():
     tolak = _hanya_admin()
