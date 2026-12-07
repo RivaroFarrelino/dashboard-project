@@ -5,30 +5,18 @@
     <h1>Omzet</h1>
     <p class="muted">Omzet diakui saat pembayaran mencapai 30% kontrak, perubahan kontrak tercatat di bulan perubahannya</p>
   </div>
-  <div class="km-closing" id="om-closing" hidden>
-    <span class="muted small" id="om-closing-info"></span>
-    <button type="button" class="btn-utama btn-utama-auto" id="om-tutup"></button>
+  <div class="km-kanan">
+    <div class="km-closing" id="om-closing" hidden>
+      <span class="muted small" id="om-closing-info"></span>
+      <button type="button" class="btn-utama btn-utama-auto" id="om-tutup"></button>
+    </div>
+    <div class="pil-select">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+      <select id="f-sales" aria-label="Sales"><option value="">Semua sales</option></select>
+    </div>
+    <div class="bp" id="bulan-pilih"></div>
   </div>
 </header>
-
-<div class="saring saring-omzet">
-  <div class="chips" id="cepat" role="group" aria-label="Periode cepat">
-    <button type="button" class="chip-f" data-v="bulan-ini">Bulan ini</button>
-    <button type="button" class="chip-f" data-v="bulan-lalu">Bulan lalu</button>
-    <button type="button" class="chip-f" data-v="ytd">YTD</button>
-    <button type="button" class="chip-f" data-v="tahun-lalu">Tahun lalu</button>
-  </div>
-  <div class="rentang">
-    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-    <input type="date" id="f-dari" aria-label="Dari tanggal">
-    <span class="rentang-sep">–</span>
-    <input type="date" id="f-sampai" aria-label="Sampai tanggal">
-  </div>
-  <div class="pil-select">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-    <select id="f-sales" aria-label="Sales"><option value="">Semua sales</option></select>
-  </div>
-</div>
 
 <section id="pesan" class="alert" hidden></section>
 
