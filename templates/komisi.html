@@ -53,7 +53,9 @@
         <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>Perubahan Sales
       </button>
     </div>
-    <div class="table-wrap"><table class="tbl tbl-klik" id="tbl-payment"></table></div>
+    <div id="p-cek"></div>
+    <div class="table-wrap"><table class="tbl km-pay" id="tbl-payment"></table></div>
+    <div id="p-kirim"></div>
   </div>
 </div>
 
@@ -107,6 +109,32 @@
       </div>
     </div>
   </div>
+</div>
+
+<div class="modal" id="m-dt" hidden>
+  <div class="modal-box modal-dt" role="dialog" aria-modal="true" aria-labelledby="m-dt-judul">
+    <div class="modal-head">
+      <div>
+        <h3 id="m-dt-judul">JASPEN, FEE RELASI, INSENTIF</h3>
+        <div class="muted small">Allure Alluminio PT</div>
+      </div>
+      <button class="btn-icon" data-tutup aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="m-dt-isi"></div>
+    <div class="modal-foot">
+      <span class="muted small">Tidak bisa dibatalkan</span>
+      <div class="modal-aksi">
+        <button type="button" class="btn" data-tutup>Batal</button>
+        <button type="button" class="btn-utama btn-utama-auto" id="m-dt-kirim" disabled><span class="putar"></span><span id="m-dt-kirim-teks">Kirim ke DingTalk</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="aksi-bar" id="p-aksi" hidden>
+  <div class="aksi-info"><b id="p-pilih-info"></b><span id="p-pilih-nilai"></span></div>
+  <button type="button" class="aksi-kosong" id="p-pilih-batal">Batal pilih</button>
+  <button type="button" class="aksi-btn" id="p-bayar">Bayar</button>
 </div>
 
 <div class="aksi-bar" id="s-aksi" hidden>
