@@ -55,7 +55,7 @@ function OmzetSales(el, awal, opsi = {}) {
     $l.innerHTML = list.map(({ r, x }) => {
       const om = Number(x.omzet);
       const batas = Number(r.batas_omzet || 0);
-      const info = !r.grup ? 'Tanpa grup'
+      const info = r.manager ? '<span class="os-mgr">Sales manager</span>' : !r.grup ? 'Tanpa grup'
         : x.achieve ? `${esc(r.grup)} · <span class="os-ok">${CEK}Achieve</span>`
           : `${esc(r.grup)} · ${fmtPersen.format(batas ? om / batas * 100 : 0)}% dari ${angka(batas)}`;
       return `
