@@ -2451,12 +2451,21 @@ def api_komisi_dingtalk():
         return jsonify(pesan=str(e)), 400
     teks_periode = str(data.get("periode_teks") or "").strip()[:60] or _periode_teks(periode)
     notes = str(data.get("notes") or "").strip()[:300]
+    try:
+        pot_pph = Decimal(str(data.get("pot_pph") or 0))
+    except (ArithmeticError, ValueError):
+        return jsonify(pesan="Pot. PPh tidak valid."), 400
+    if not pot_pph.is_finite() or pot_pph < 0 or pot_pph != pot_pph.to_integral_value():
+        return jsonify(pesan="Pot. PPh harus angka bulat."), 400
+    pot_pph = int(pot_pph)
     cfg = DINGTALK_BRAND[merk()]
     oleh = g.user["username"]
     kunci = [b["kunci"] for b in baris if b["kunci"]]
     if len(set(kunci)) != len(kunci):
         return jsonify(pesan="Ada baris komisi yang dobel."), 400
     total = sum(b["nilai"] for b in baris)
+    if pot_pph > total:
+        return jsonify(pesan="Pot. PPh lebih besar dari total."), 400
     kunci_lock = f"komisi_{merk()}"
     if not (db.query_one("SELECT GET_LOCK(%s, 20) AS ok", (kunci_lock,)) or {}).get("ok"):
         return jsonify(pesan="Sedang diproses, coba lagi sebentar."), 409
@@ -2481,8 +2490,8 @@ def api_komisi_dingtalk():
         kode = f"KOMISI-{merk()}-{periode}-{urutan:03d}"
         perintah = [(
             "INSERT INTO app_komisi_bayar (kode, token, brand, periode, jenis, divisi, periode_teks, baris, notes, total, "
-            "n_komisi, jml_penerima, status, dibuat_oleh) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'PROSES', %s)",
-            (kode, token, merk(), periode, DINGTALK_JENIS, cfg["divisi"], teks_periode, json.dumps(baris), notes, total,
+            "pot_pph, n_komisi, jml_penerima, status, dibuat_oleh) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'PROSES', %s)",
+            (kode, token, merk(), periode, DINGTALK_JENIS, cfg["divisi"], teks_periode, json.dumps(baris), notes, total, pot_pph,
              n_komisi, jml_penerima, oleh),
         )]
         for k in kunci:
@@ -2507,7 +2516,7 @@ def api_komisi_dingtalk():
     hasil, balas = _kirim_dingtalk({
         "kode": kode, "brand": merk(), "jenis": DINGTALK_JENIS, "divisi": cfg["divisi"], "periode": teks_periode,
         "baris": [{k: b[k] for k in ("proyek", "penerima", "nilai", "ket")} for b in baris],
-        "total": total, "notes": notes, "oleh": g.user.get("nama") or oleh,
+        "total": total, "pot_pph": pot_pph, "grand_total": total - pot_pph, "notes": notes, "oleh": g.user.get("nama") or oleh,
     })
     if hasil == "OK":
         db.query(
