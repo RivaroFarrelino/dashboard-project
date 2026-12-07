@@ -2076,8 +2076,9 @@ def api_komisi_info():
 SQL_KOMISI = (
     "SELECT k.so_no, k.jenis, k.penerima, k.periode, k.project_code, k.project_name, k.customer, k.sales, k.sales_omzet, "
     "k.kontrak, k.dpp, k.grup, k.pct, k.pct_awal, k.nilai, k.bulan_omzet, k.lunas_date, k.terkunci AS dibayar, "
-    "k.dibayar_oleh, DATE_FORMAT(k.dibayar_pada, '%%Y-%%m-%%d %%H:%%i') AS dibayar_pada "
-    "FROM app_komisi k "
+    "k.dibayar_oleh, DATE_FORMAT(k.dibayar_pada, '%%Y-%%m-%%d %%H:%%i') AS dibayar_pada, kb.kode AS kode_bayar, "
+    "kb.approval_no "
+    "FROM app_komisi k LEFT JOIN app_komisi_bayar kb ON kb.id = k.bayar_id "
 )
 
 
@@ -2276,6 +2277,43 @@ def api_komisi_bayar():
     log.info("Bayar komisi %s: %s SO, %s baris, total %s, %s persen diubah, oleh %s",
              merk(), len(so), len(minta), total, len(ubah), oleh)
     return jsonify(ok=True, jumlah=len(so), total=total)
+
+
+@app.post("/api/komisi/batal-bayar")
+def api_komisi_batal_bayar():
+    data = request.get_json(silent=True) or {}
+    so = list(dict.fromkeys(str(x)[:20] for x in (data.get("so") or [])[:KOMISI_MAKS_BAYAR] if str(x or "").strip()))
+    if not so:
+        return jsonify(pesan="Pilih SO terlebih dahulu."), 400
+    oleh = g.user["username"]
+    kunci = f"komisi_{merk()}"
+    if not (db.query_one("SELECT GET_LOCK(%s, 20) AS ok", (kunci,)) or {}).get("ok"):
+        return jsonify(pesan="Sedang diproses, coba lagi sebentar."), 409
+    try:
+        isi = ", ".join(["%s"] * len(so))
+        rows = db.query(
+            "SELECT so_no, jenis, penerima, bayar_id FROM app_komisi WHERE brand = %s AND terkunci = 1 AND so_no IN (" + isi + ")",
+            [merk()] + so)
+        if not rows:
+            return jsonify(pesan="SO yang dipilih belum dibayar."), 409
+        bayar = sorted({r["bayar_id"] for r in rows if r["bayar_id"]})
+        perintah = [
+            ("UPDATE app_komisi_status s JOIN app_komisi k ON k.so_no = s.so_no AND k.jenis = s.jenis AND k.penerima = s.penerima "
+             "SET s.dibayar = 0, s.updated_by = %s WHERE k.brand = %s AND k.terkunci = 1 AND k.so_no IN (" + isi + ")",
+             [oleh, merk()] + so),
+            ("UPDATE app_komisi SET terkunci = 0, dibayar_oleh = NULL, dibayar_pada = NULL, bayar_id = NULL "
+             "WHERE brand = %s AND terkunci = 1 AND so_no IN (" + isi + ")", [merk()] + so),
+        ]
+        for b in bayar:
+            perintah.append((
+                "UPDATE app_komisi_bayar SET status = 'BATAL', pesan = %s, selesai_pada = NOW() "
+                "WHERE id = %s AND NOT EXISTS (SELECT 1 FROM app_komisi WHERE bayar_id = %s)",
+                (f"Semua SO dibatalkan oleh {oleh}", b, b)))
+        db.transaksi(perintah)
+    finally:
+        db.query("SELECT RELEASE_LOCK(%s)", (kunci,))
+    log.info("Batal bayar komisi %s: %s SO, %s baris, pengajuan %s, oleh %s", merk(), len({r['so_no'] for r in rows}), len(rows), bayar, oleh)
+    return jsonify(ok=True, jumlah=len({r["so_no"] for r in rows}))
 
 
 DINGTALK_BRAND = {"AST": {"divisi": "Astral", "proyek": "Astral Finish Good"}}
