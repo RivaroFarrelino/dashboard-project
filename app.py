@@ -1910,17 +1910,23 @@ class _AturanKomisi:
                 [b] + bagian,
             ):
                 self.omzet[(r["sales"], r["bulan"])] = Decimal(r["omzet"] or 0)
-        self.manager = {}
-        self.anggota = {}
-        for r in db.query("SELECT manager_dim5, sales_dim5 FROM komisi_tim_anggota ORDER BY id"):
-            self.manager.setdefault(r["sales_dim5"], r["manager_dim5"])
-            self.anggota.setdefault(r["manager_dim5"], []).append(r["sales_dim5"])
         self.grup_tim = {(r["tahun"], r["manager"]): r for r in db.query(
             "SELECT am.tahun, am.sales_dim5 AS manager, gt.kode, gt.batas_omzet, gt.persen_bawah, gt.persen_atas "
             "FROM komisi_anggota am JOIN komisi_grup gt ON gt.tahun = am.tahun AND gt.kode = am.kode_grup "
             "AND gt.tipe = 'TIM' AND gt.brand = %s AND gt.aktif = 1 WHERE am.sales_dim5 IS NOT NULL",
             (b,),
         )}
+        self.manager = {}
+        self.anggota = {}
+        self.nonaktif = {r["sales"] for r in db.query(
+            "SELECT sales FROM app_sales_status WHERE brand = %s AND aktif = 0", (b,))}
+        for r in db.query("SELECT manager_dim5, sales_dim5 FROM komisi_tim_anggota ORDER BY id"):
+            self.manager.setdefault(r["sales_dim5"], r["manager_dim5"])
+            self.anggota.setdefault(r["manager_dim5"], []).append(r["sales_dim5"])
+        for m in {m for (_, m) in self.grup_tim} | set(self.anggota):
+            self.manager[m] = m
+            if m not in self.anggota.setdefault(m, []):
+                self.anggota[m].append(m)
         self.kunci = {(r["bulan"], r["jenis"], r["nama"]): r for r in db.query(
             "SELECT bulan, jenis, nama, grup, pct, achieve FROM app_omzet_kunci WHERE brand = %s", (b,))}
 
@@ -1973,6 +1979,10 @@ def _hitung_komisi(where_sql="", params=()):
             grup, pct = aturan.sales(r["sales_now"], bulan)
         manager = aturan.manager.get(r["sales_now"])
         grup_tim, pct_tim = aturan.tim(manager, bulan)
+        if manager and manager == r["sales_now"]:
+            grup, pct = grup_tim, pct_tim
+        if r["sales_now"] in aturan.nonaktif:
+            grup, pct = None, None
         dpp = Decimal(r["dpp"] or 0)
         r.update(
             grup=grup, pct=pct, nilai=_bulat(dpp * pct) if pct is not None else None,
@@ -2434,7 +2444,9 @@ def api_data_sales():
     )
     manager = sorted({a["sales_dim5"] for a in anggota if a["kode_grup"] in kode and kode[a["kode_grup"]]["tipe"] == "TIM"})
     tim = {r["sales_dim5"]: r["manager_dim5"] for r in db.query(
-        "SELECT manager_dim5, sales_dim5 FROM komisi_tim_anggota ORDER BY aktif DESC, id")[::-1]}
+        "SELECT manager_dim5, sales_dim5 FROM komisi_tim_anggota WHERE manager_dim5 <> sales_dim5 ORDER BY id DESC")}
+    nonaktif = {r["sales"] for r in db.query(
+        "SELECT sales FROM app_sales_status WHERE brand = %s AND aktif = 0", (merk(),))}
     nama = {r["s"] for r in db.query(
         "SELECT DISTINCT sales_dim5 AS s FROM bc_sales_header WHERE brand = %s AND sales_dim5 IS NOT NULL AND sales_dim5 <> '' "
         "AND missing_in_bc_since IS NULL", (merk(),))}
@@ -2446,7 +2458,7 @@ def api_data_sales():
         if not sendiri and any(a["brand"] != merk() for a in milik):
             continue
         m = tim.get(n)
-        sales.append({"sales": n, "grup": sendiri, "manager": m if m in manager else None})
+        sales.append({"sales": n, "grup": sendiri, "manager": m if m in manager else None, "aktif": n not in nonaktif})
     sales.sort(key=lambda x: (x["sales"] not in manager, x["grup"] is None, x["sales"]))
     tahun_list = sorted({r["tahun"] for r in db.query(
         "SELECT DISTINCT tahun FROM komisi_grup WHERE brand = %s", (merk(),))} | {date.today().year})
@@ -2571,11 +2583,18 @@ def api_data_sales_sales():
                 "ON DUPLICATE KEY UPDATE aktif = 1",
                 (manager, nama),
             ))
+    if "aktif" in d:
+        perintah.append((
+            "INSERT INTO app_sales_status (brand, sales, aktif, updated_by) VALUES (%s, %s, %s, %s) "
+            "ON DUPLICATE KEY UPDATE aktif = VALUES(aktif), updated_by = VALUES(updated_by)",
+            (merk(), nama, 1 if d.get("aktif") else 0, g.user["username"]),
+        ))
     if not perintah:
         return jsonify(pesan="Tidak ada perubahan."), 400
     db.transaksi(perintah)
     _reset_komisi()
-    log.info("Data sales %s %s %s grup=%s manager=%s oleh %s", merk(), tahun, nama, d.get("grup", "-"), d.get("manager", "-"), g.user["username"])
+    log.info("Data sales %s %s %s grup=%s manager=%s aktif=%s oleh %s", merk(), tahun, nama, d.get("grup", "-"),
+             d.get("manager", "-"), d.get("aktif", "-"), g.user["username"])
     return jsonify(ok=True)
 
 
