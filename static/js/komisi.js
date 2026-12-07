@@ -284,7 +284,7 @@ async function bukaDingtalk() {
     const d = await kirimJson('/api/komisi/dingtalk/draf', { periode: state.bulan, penerima });
     state.dt = {
       token: buatToken(), periode: state.bulan, draf: d, kirim: false,
-      baris: d.baris.map(b => ({ ...b, asal: b.nilai }))
+      baris: d.baris.map(b => ({ ...b, asal: b.nilai, grup: b.kunci.split('|')[1] || '' }))
     };
     renderDingtalk();
   } catch (e) {
@@ -312,6 +312,13 @@ function htmlBarisDt(b, i) {
     </tr>`;
 }
 
+function htmlGrupDt(baris) {
+  return baris.map((b, i) => {
+    const awal = i === 0 || baris[i - 1].grup !== b.grup;
+    return `${awal ? `<tr class="dt-grup"><td colspan="3"><b>${esc(b.grup ? b.penerima : 'Tambahan')}</b></td><td class="num"><b data-sub="${esc(b.grup)}"></b></td><td colspan="2"></td></tr>` : ''}${htmlBarisDt(b, i)}`;
+  }).join('');
+}
+
 function renderDingtalk(pesan) {
   const { draf, baris } = state.dt;
   $('m-dt-isi').innerHTML = `
@@ -323,8 +330,9 @@ function renderDingtalk(pesan) {
       <div class="dt-f">
         <span>${esc(draf.jenis)}</span>
         <div class="table-wrap"><table class="tbl dt-tbl">
+          <colgroup><col style="width:40px"><col style="width:30%"><col style="width:150px"><col style="width:150px"><col><col style="width:76px"></colgroup>
           <thead><tr><th class="dt-no"></th><th><i>*</i>Proyek</th><th><i>*</i>Penerima</th><th class="num"><i>*</i>Nilai</th><th>Ket.</th><th class="dt-aksi"></th></tr></thead>
-          <tbody id="dt-baris">${baris.map(htmlBarisDt).join('')}</tbody>
+          <tbody id="dt-baris">${htmlGrupDt(baris)}</tbody>
           <tfoot><tr><td></td><td colspan="2"><b>Total</b></td><td class="num"><b id="dt-total"></b></td><td colspan="2"></td></tr></tfoot>
         </table></div>
         <button type="button" class="btn-sm dt-tambah" id="dt-tambah">+ Tambah</button>
@@ -347,6 +355,9 @@ function hitungDingtalk() {
   const total = baris.reduce((a, b) => a + (Number(b.nilai) || 0), 0);
   $('dt-total').textContent = fmtAngka.format(total);
   $('dt-grand').value = fmtAngka.format(total);
+  const sub = {};
+  baris.forEach(b => { sub[b.grup] = (sub[b.grup] || 0) + (Number(b.nilai) || 0); });
+  $('m-dt-isi').querySelectorAll('[data-sub]').forEach(el => { el.textContent = fmtAngka.format(sub[el.dataset.sub] || 0); });
   const lengkap = baris.length > 0 && baris.every(b => b.proyek.trim() && b.penerima.trim() && Number(b.nilai) > 0);
   $('m-dt-kirim').disabled = !lengkap || state.dt.kirim;
 }
@@ -355,7 +366,7 @@ function ubahBarisDt(aksi, i) {
   const { baris } = state.dt;
   if (aksi === 'hapus') baris.splice(i, 1);
   if (aksi === 'salin') baris.splice(i + 1, 0, { ...baris[i], kunci: '', n_so: 0, asal: 0 });
-  if (aksi === 'tambah') baris.push({ kunci: '', proyek: state.dt.draf.proyek || '', penerima: '', nilai: 0, ket: state.dt.draf.ket || '', n_so: 0, asal: 0 });
+  if (aksi === 'tambah') baris.push({ grup: '', kunci: '', proyek: state.dt.draf.proyek || '', penerima: '', nilai: 0, ket: state.dt.draf.ket || '', n_so: 0, asal: 0 });
   simpanFormDt();
   renderDingtalk();
 }
