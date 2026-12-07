@@ -89,6 +89,33 @@ function ambilJson(url) {
     'Data belum bisa dimuat. Coba lagi beberapa saat lagi.');
 }
 
+async function unduhXlsx(nama, sheets) {
+  let res;
+  try {
+    res = await fetch('/api/export/xlsx', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+      body: JSON.stringify({ nama, sheets })
+    });
+  } catch (e) {
+    throw new Error('Koneksi ke server terputus. Coba lagi.');
+  }
+  if (res.status === 401) { keLogin(); throw new Error('Sesi berakhir. Silakan login lagi.'); }
+  if (!res.ok) {
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    throw new Error((data && data.pesan) || 'File Excel belum bisa dibuat. Coba lagi.');
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${nama}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 function kirimJson(url, body) {
   return mintaJson(url, {
     method: 'POST',
