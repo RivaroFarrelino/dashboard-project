@@ -29,16 +29,6 @@ const akhirBulan = b => { const [y, m] = b.split('-').map(Number); return isoTgl
 const rentangBulan = b => [`${b}-01`, akhirBulan(b)];
 const validTgl = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(new Date(`${v}T00:00:00`).getTime());
 
-function rentangCepat(kode) {
-  const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
-  if (kode === 'bulan-ini') return [isoTgl(new Date(y, m, 1)), isoTgl(new Date(y, m + 1, 0))];
-  if (kode === 'bulan-lalu') return [isoTgl(new Date(y, m - 1, 1)), isoTgl(new Date(y, m, 0))];
-  if (kode === 'ytd') return [`${y}-01-01`, isoTgl(now)];
-  if (kode === 'tahun-lalu') return [`${y - 1}-01-01`, `${y - 1}-12-31`];
-  return null;
-}
-
 function bulanTunggal() {
   const { dari, sampai } = state;
   const b = dari.slice(0, 7);
@@ -52,22 +42,15 @@ function labelPeriode() {
 }
 
 function isiKontrol() {
-  $('f-dari').value = state.dari;
-  $('f-sampai').value = state.sampai;
+  if (state.bp) state.bp.set(state.dari.slice(0, 7));
   const sales = $('f-sales');
   if (state.sales && ![...sales.options].some(o => o.value === state.sales)) sales.add(new Option(state.sales, state.sales));
   sales.value = state.sales;
   sales.classList.toggle('ada', Boolean(state.sales));
-  document.querySelectorAll('#cepat .chip-f').forEach(c => {
-    const r = rentangCepat(c.dataset.v);
-    const aktif = r && r[0] === state.dari && r[1] === state.sampai;
-    c.classList.toggle('aktif', aktif);
-    c.setAttribute('aria-pressed', aktif);
-  });
 }
 
 function simpanUrl() {
-  const p = new URLSearchParams({ dari: state.dari, sampai: state.sampai });
+  const p = new URLSearchParams({ bulan: state.dari.slice(0, 7) });
   if (state.sales) p.set('sales', state.sales);
   history.replaceState(null, '', `/omzet?${p}`);
 }
@@ -88,16 +71,17 @@ async function init() {
     tampilPesan(e.message);
     return;
   }
-  const bulanUrl = p.get('bulan');
-  if (validTgl(p.get('dari')) && validTgl(p.get('sampai'))) {
-    state.dari = p.get('dari');
-    state.sampai = p.get('sampai');
-  } else if (/^\d{4}-\d{2}$/.test(bulanUrl || '')) {
+  const bulanUrl = p.get('bulan') || (validTgl(p.get('dari')) ? p.get('dari').slice(0, 7) : '');
+  if (/^\d{4}-\d{2}$/.test(bulanUrl || '') && bulanUrl <= isoTgl(new Date()).slice(0, 7)) {
     [state.dari, state.sampai] = rentangBulan(bulanUrl);
   } else {
     const terakhir = state.bulan.length ? state.bulan[state.bulan.length - 1].bulan : isoTgl(new Date()).slice(0, 7);
     [state.dari, state.sampai] = rentangBulan(terakhir);
   }
+  state.bp = pilihBulan($('bulan-pilih'), {
+    nilai: state.dari.slice(0, 7), maks: isoTgl(new Date()).slice(0, 7),
+    ubah: b => { const [d, s] = rentangBulan(b); setRentang(d, s); }
+  });
   ambilJson('/api/projects/opsi').then(o => {
     const sel = $('f-sales');
     o.sales.forEach(v => { if (![...sel.options].some(x => x.value === v)) sel.add(new Option(v, v)); });
@@ -361,8 +345,7 @@ function renderTabel() {
 }
 
 function urlBulan(b) {
-  const [d, s] = rentangBulan(b);
-  const p = new URLSearchParams({ dari: d, sampai: s });
+  const p = new URLSearchParams({ bulan: b });
   if (state.sales) p.set('sales', state.sales);
   return `/omzet?${p}`;
 }
@@ -462,17 +445,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let t = null;
   $('cari-omzet').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { renderTabel(); renderPerubahan(); }, 150); });
   $('unduh-xlsx').addEventListener('click', unduhExcel);
-  $('cepat').addEventListener('click', e => {
-    const c = e.target.closest('.chip-f');
-    if (!c) return;
-    const r = rentangCepat(c.dataset.v);
-    if (r) setRentang(r[0], r[1]);
-  });
-  ['f-dari', 'f-sampai'].forEach(id => $(id).addEventListener('change', () => {
-    const d = $('f-dari').value, s2 = $('f-sampai').value;
-    if (validTgl(d) && validTgl(s2)) setRentang(d, s2);
-    else isiKontrol();
-  }));
   $('om-tutup').addEventListener('click', () => aksiClosing(false));
   $('om-closing-info').addEventListener('click', e => { if (e.target.id === 'om-buka') aksiClosing(true); });
   $('f-sales').addEventListener('change', e => {
