@@ -970,3 +970,16 @@ span.km-status:hover { border-color: transparent; }
   .km-atas { grid-template-columns: 1fr; }
   .km-atas .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.bp { position: relative; }
+.bp-tombol { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow); }
+.bp-tombol:hover, .bp-tombol[aria-expanded="true"] { border-color: var(--accent); }
+.bp-tombol svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.8; }
+.bp-teks { min-width: 120px; text-align: left; }
+.bp-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 280px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgba(15, 23, 42, .14); }
+.bp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.bp-head b { font-size: 15px; }
+.bp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bp-grid button { height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.bp-grid button:hover:not(:disabled) { background: var(--surface-2); }
+.bp-grid button.aktif { background: var(--accent); color: #fff; font-weight: 600; }
+.bp-grid button:disabled { color: var(--muted); opacity: .5; cursor: default; }
