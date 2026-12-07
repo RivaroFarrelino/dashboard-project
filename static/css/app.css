@@ -990,7 +990,11 @@ span.km-status:hover { border-color: transparent; }
 .ds-kartu.tim { background: var(--surface-2); }
 .ds-kartu.baru { border-style: dashed; }
 .ds-kartu.diubah { border-color: var(--accent); }
-.ds-kartu-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; }
+.ds-kartu-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.ds-kartu-head .muted { margin-left: auto; }
+.ds-hapus { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.ds-hapus:hover { background: var(--red-soft); color: var(--red); }
+.ds-hapus svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
 .ds-kode { width: 100%; border: 0; border-bottom: 1px dashed var(--border); background: transparent; font: inherit; font-weight: 700; color: var(--text); padding: 2px 0; text-transform: uppercase; }
 .ds-kode:focus { outline: none; border-bottom-color: var(--accent); }
 .ds-kode::placeholder { text-transform: none; font-weight: 500; color: var(--muted); }
