@@ -2443,10 +2443,11 @@ def api_data_sales():
     for n in nama:
         milik = [a for a in anggota if a["sales_dim5"] == n]
         sendiri = next((a["kode_grup"] for a in milik if a["kode_grup"] in kode), None)
-        lain = next((a["kode_grup"] for a in milik if a["kode_grup"] not in kode), None)
+        if not sendiri and any(a["brand"] != merk() for a in milik):
+            continue
         m = tim.get(n)
-        sales.append({"sales": n, "grup": sendiri, "grup_lain": lain, "manager": m if m in manager else None})
-    sales.sort(key=lambda x: (x["grup"] is None, x["sales"]))
+        sales.append({"sales": n, "grup": sendiri, "manager": m if m in manager else None})
+    sales.sort(key=lambda x: (x["sales"] not in manager, x["grup"] is None, x["sales"]))
     tahun_list = sorted({r["tahun"] for r in db.query(
         "SELECT DISTINCT tahun FROM komisi_grup WHERE brand = %s", (merk(),))} | {date.today().year})
     for x in grup:
