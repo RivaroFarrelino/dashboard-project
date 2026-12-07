@@ -49,6 +49,8 @@ logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime
 log = logging.getLogger("dashboard")
 N8N_PROFORMA_URL = os.environ.get("N8N_PROFORMA_URL", "").strip()
 N8N_PROFORMA_TOKEN = os.environ.get("N8N_PROFORMA_TOKEN", "").strip()
+N8N_KOMISI_URL = os.environ.get("N8N_KOMISI_URL", "").strip()
+N8N_KOMISI_TOKEN = os.environ.get("N8N_KOMISI_TOKEN", "").strip() or N8N_PROFORMA_TOKEN
 PI_JATUH_TEMPO = 30
 PI_PER_PERMINTAAN = 3
 PI_TIPE = ("Phase", "Final")
@@ -2154,9 +2156,24 @@ def api_komisi_payment():
             (merk(), dari, sampai, merk(), dari, sampai),
         ):
             ubah[r["s"]] = int(r["n"])
+    rincian = {}
+    for r in db.query(
+        "SELECT k.penerima, k.jenis, COALESCE(k.sales, '') AS sales, COUNT(*) AS n_so, SUM(k.nilai) AS nilai, "
+        "SUM(k.terkunci) AS n_dibayar FROM app_komisi k WHERE k.brand = %s AND k.periode = %s "
+        "GROUP BY k.penerima, k.jenis, k.sales",
+        (merk(), periode),
+    ):
+        rincian.setdefault(r["penerima"], []).append(r)
     for r in rows:
         r["n_perubahan"] = ubah.get(r["penerima"], 0)
-    return jsonify(periode=periode, rows=rows)
+        r["rincian"] = sorted(rincian.get(r["penerima"], []), key=lambda x: (x["jenis"] == "INDIVIDU", x["sales"]))
+    kirim = db.query(
+        "SELECT kode, status, total, jml_penerima, dibuat_oleh, DATE_FORMAT(dibuat_pada, '%%Y-%%m-%%d %%H:%%i') AS pada, "
+        "(status = 'CEK' OR (status = 'PROSES' AND dibuat_pada < NOW() - INTERVAL 3 MINUTE)) AS perlu_cek "
+        "FROM app_komisi_bayar WHERE brand = %s AND periode = %s AND status IN ('PROSES', 'CEK', 'TERKIRIM') ORDER BY id DESC",
+        (merk(), periode),
+    )
+    return jsonify(periode=periode, rows=rows, kirim=kirim, dingtalk=bool(N8N_KOMISI_URL) and merk() in DINGTALK_BRAND)
 
 
 @app.get("/api/komisi/payment/detail")
@@ -2266,6 +2283,279 @@ def api_komisi_bayar():
     log.info("Bayar komisi %s: %s SO, %s baris, total %s, %s persen diubah, oleh %s",
              merk(), len(so), len(minta), total, len(ubah), oleh)
     return jsonify(ok=True, jumlah=len(so), total=total)
+
+
+DINGTALK_BRAND = {"AST": {"divisi": "Astral", "proyek": "Astral Finish Good"}}
+DINGTALK_JENIS = "Jaspen"
+DINGTALK_MAKS_BARIS = 100
+POLA_KUNCI_DT = re.compile(r"^(INDIVIDU|TIM)\|[^|]{1,30}\|[^|]{0,30}$")
+POLA_TOKEN_DT = re.compile(r"^[A-Za-z0-9-]{8,40}$")
+
+
+def _periode_teks(periode):
+    y, m = int(periode[:4]), int(periode[5:])
+    akhir = (date(y, m, 28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    bulan = BULAN_ID[m - 1].title()
+    return f"01 {bulan} {y} sd {akhir.day:02d} {bulan} {y}"
+
+
+def _nama_dt(nama, panggil):
+    n = str(panggil.get(nama) or nama or "").strip()
+    return n.title() if n.isupper() else n
+
+
+def _draf_dingtalk(periode, penerima):
+    cfg = DINGTALK_BRAND[merk()]
+    grup = db.query(
+        "SELECT penerima, jenis, COALESCE(sales, '') AS sales, COUNT(*) AS n_so, SUM(nilai) AS nilai FROM app_komisi "
+        "WHERE brand = %s AND periode = %s AND terkunci = 0 AND penerima IN (" + ", ".join(["%s"] * len(penerima)) + ") "
+        "GROUP BY penerima, jenis, sales",
+        [merk(), periode] + penerima,
+    )
+    panggil = {r["sales_dim5"]: r["nama_panggilan"] for r in db.query(
+        "SELECT sales_dim5, nama_panggilan FROM komisi_anggota WHERE tahun = %s AND sales_dim5 IS NOT NULL ORDER BY id DESC",
+        (int(periode[:4]),))}
+    manager = {r["m"] for r in db.query("SELECT DISTINCT manager_dim5 AS m FROM komisi_tim_anggota")}
+    teks_periode = _periode_teks(periode)
+    ket = f"Komisi {cfg['proyek']} Periode {teks_periode}"
+    urut = {p: i for i, p in enumerate(penerima)}
+    baris = []
+    for r in sorted(grup, key=lambda x: (urut.get(x["penerima"], len(urut)), x["jenis"] == "INDIVIDU", x["sales"])):
+        nama = _nama_dt(r["penerima"], panggil)
+        if r["jenis"] == "TIM":
+            proyek = f"{cfg['proyek']} Komisi Tim ({_nama_dt(r['sales'], panggil)})"
+        elif r["penerima"] in manager:
+            proyek = f"{cfg['proyek']} Komisi Tim ({nama}) Pribadi"
+        else:
+            proyek = cfg["proyek"]
+        baris.append({
+            "kunci": f"{r['jenis']}|{r['penerima']}|{r['sales']}", "proyek": proyek, "penerima": nama,
+            "nilai": int(r["nilai"] or 0), "ket": ket, "n_so": int(r["n_so"]),
+        })
+    return {"jenis": DINGTALK_JENIS, "divisi": cfg["divisi"], "periode_teks": teks_periode, "proyek": cfg["proyek"], "ket": ket,
+            "baris": baris}
+
+
+def _penerima_arg(data):
+    masuk = data.get("penerima")
+    if not isinstance(masuk, list):
+        return []
+    return list(dict.fromkeys(str(p).strip()[:30] for p in masuk[:200] if str(p or "").strip()))
+
+
+@app.post("/api/komisi/dingtalk/draf")
+def api_komisi_dingtalk_draf():
+    data = request.get_json(silent=True) or {}
+    periode = str(data.get("periode", ""))
+    penerima = _penerima_arg(data)
+    if merk() not in DINGTALK_BRAND:
+        return jsonify(pesan="Brand ini belum bisa kirim ke DingTalk."), 400
+    if not N8N_KOMISI_URL:
+        return jsonify(pesan="Kirim ke DingTalk belum diaktifkan."), 400
+    if not POLA_PERIODE.match(periode) or not penerima:
+        return jsonify(pesan="Pilih sales terlebih dahulu."), 400
+    draf = _draf_dingtalk(periode, penerima)
+    if not draf["baris"]:
+        return jsonify(pesan="Semua komisi sales yang dipilih sudah dibayar."), 400
+    return jsonify(draf)
+
+
+def _baris_dingtalk(masuk):
+    if not isinstance(masuk, list) or not masuk:
+        raise ValueError("Isi minimal satu baris.")
+    if len(masuk) > DINGTALK_MAKS_BARIS:
+        raise ValueError(f"Maksimal {DINGTALK_MAKS_BARIS} baris.")
+    hasil = []
+    for x in masuk:
+        if not isinstance(x, dict):
+            raise ValueError("Data tidak valid.")
+        proyek = str(x.get("proyek") or "").strip()[:200]
+        penerima = str(x.get("penerima") or "").strip()[:100]
+        if not proyek or not penerima:
+            raise ValueError("Proyek dan Penerima wajib diisi.")
+        try:
+            nilai = Decimal(str(x.get("nilai")))
+        except (ArithmeticError, ValueError):
+            raise ValueError("Nilai tidak valid.")
+        if not nilai.is_finite() or nilai <= 0 or nilai != nilai.to_integral_value() or nilai >= Decimal("1e13"):
+            raise ValueError("Nilai harus angka bulat lebih dari 0.")
+        kunci = str(x.get("kunci") or "")[:80]
+        if kunci and not POLA_KUNCI_DT.match(kunci):
+            raise ValueError("Data tidak valid.")
+        hasil.append({"kunci": kunci, "proyek": proyek, "penerima": penerima, "nilai": int(nilai),
+                      "ket": str(x.get("ket") or "").strip()[:200]})
+    return hasil
+
+
+def _kirim_dingtalk(isi):
+    req = urlrequest.Request(
+        N8N_KOMISI_URL,
+        data=json.dumps(isi, default=str).encode(),
+        headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "DashboardProject/1.0",
+                 "X-Dashboard-Token": N8N_KOMISI_TOKEN},
+        method="POST",
+    )
+    try:
+        with urlrequest.urlopen(req, timeout=60) as r:
+            data = json.loads(r.read() or b"{}")
+    except urlerror.HTTPError as e:
+        mentah = e.read() or b""
+        log.warning("n8n komisi HTTP %s: %s", e.code, mentah[:300].decode(errors="replace"))
+        if e.code in (502, 503, 504, 524):
+            return "CEK", None
+        try:
+            data = json.loads(mentah or b"{}")
+        except ValueError:
+            data = {}
+        pesan = data.get("pesan") if isinstance(data, dict) else None
+        return "GAGAL", pesan or {
+            401: "Token n8n tidak cocok.", 403: "Token n8n tidak cocok.",
+            404: "Workflow n8n Komisi ke DingTalk belum aktif.",
+        }.get(e.code, "Form DingTalk gagal dibuat. Coba lagi.")
+    except urlerror.URLError as e:
+        log.warning("n8n komisi gagal: %s", e.reason)
+        if isinstance(e.reason, TimeoutError):
+            return "CEK", None
+        return "GAGAL", "Server n8n tidak merespons. Coba lagi."
+    except TimeoutError:
+        log.warning("n8n komisi timeout")
+        return "CEK", None
+    except Exception as e:
+        log.warning("n8n komisi balasan tidak dikenal: %s", e)
+        return "CEK", None
+    if isinstance(data, dict) and data.get("ok") and data.get("instance_id"):
+        return "OK", data
+    log.warning("n8n komisi menolak: %s", str(data)[:300])
+    pesan = data.get("pesan") if isinstance(data, dict) else None
+    return "GAGAL", pesan or "Form DingTalk gagal dibuat. Coba lagi."
+
+
+def _lepas_bayar(kode, oleh, status, pesan):
+    db.transaksi([
+        ("UPDATE app_komisi_status s JOIN app_komisi k ON k.so_no = s.so_no AND k.jenis = s.jenis AND k.penerima = s.penerima "
+         "JOIN app_komisi_bayar b ON b.id = k.bayar_id SET s.dibayar = 0, s.updated_by = %s WHERE b.kode = %s",
+         (oleh, kode)),
+        ("UPDATE app_komisi k JOIN app_komisi_bayar b ON b.id = k.bayar_id "
+         "SET k.terkunci = 0, k.dibayar_oleh = NULL, k.dibayar_pada = NULL, k.bayar_id = NULL WHERE b.kode = %s",
+         (kode,)),
+        ("UPDATE app_komisi_bayar SET status = %s, pesan = %s, selesai_pada = NOW() WHERE kode = %s",
+         (status, (pesan or "")[:300], kode)),
+    ])
+
+
+@app.post("/api/komisi/dingtalk")
+def api_komisi_dingtalk():
+    data = request.get_json(silent=True) or {}
+    periode = str(data.get("periode", ""))
+    token = str(data.get("token", ""))
+    if merk() not in DINGTALK_BRAND:
+        return jsonify(pesan="Brand ini belum bisa kirim ke DingTalk."), 400
+    if not N8N_KOMISI_URL:
+        return jsonify(pesan="Kirim ke DingTalk belum diaktifkan."), 400
+    if not POLA_PERIODE.match(periode) or not POLA_TOKEN_DT.match(token):
+        return jsonify(pesan="Data tidak valid. Buka ulang."), 400
+    try:
+        baris = _baris_dingtalk(data.get("baris"))
+    except ValueError as e:
+        return jsonify(pesan=str(e)), 400
+    teks_periode = str(data.get("periode_teks") or "").strip()[:60] or _periode_teks(periode)
+    notes = str(data.get("notes") or "").strip()[:300]
+    cfg = DINGTALK_BRAND[merk()]
+    oleh = g.user["username"]
+    kunci = [b["kunci"] for b in baris if b["kunci"]]
+    if len(set(kunci)) != len(kunci):
+        return jsonify(pesan="Ada baris komisi yang dobel."), 400
+    total = sum(b["nilai"] for b in baris)
+    kunci_lock = f"komisi_{merk()}"
+    if not (db.query_one("SELECT GET_LOCK(%s, 20) AS ok", (kunci_lock,)) or {}).get("ok"):
+        return jsonify(pesan="Sedang diproses, coba lagi sebentar."), 409
+    try:
+        if db.query_one("SELECT 1 AS ada FROM app_komisi_bayar WHERE token = %s", (token,)):
+            return jsonify(pesan="Pengajuan ini sudah diproses. Muat ulang halaman."), 409
+        grup = {}
+        if kunci:
+            pen = sorted({k.split("|", 2)[1] for k in kunci})
+            grup = {f"{r['jenis']}|{r['penerima']}|{r['sales']}": r for r in db.query(
+                "SELECT jenis, penerima, COALESCE(sales, '') AS sales, COUNT(*) AS n FROM app_komisi "
+                "WHERE brand = %s AND periode = %s AND terkunci = 0 AND penerima IN (" + ", ".join(["%s"] * len(pen)) + ") "
+                "GROUP BY jenis, penerima, sales",
+                [merk(), periode] + pen,
+            )}
+            if any(k not in grup for k in kunci):
+                return jsonify(pesan="Sebagian komisi sudah dibayar atau berubah. Buka ulang."), 409
+        n_komisi = sum(int(grup[k]["n"]) for k in kunci)
+        jml_penerima = len({k.split("|", 2)[1] for k in kunci}) or len({b["penerima"] for b in baris})
+        urutan = int((db.query_one(
+            "SELECT COUNT(*) AS n FROM app_komisi_bayar WHERE brand = %s AND periode = %s", (merk(), periode)) or {}).get("n") or 0) + 1
+        kode = f"KOMISI-{merk()}-{periode}-{urutan:03d}"
+        perintah = [(
+            "INSERT INTO app_komisi_bayar (kode, token, brand, periode, jenis, divisi, periode_teks, baris, notes, total, "
+            "n_komisi, jml_penerima, status, dibuat_oleh) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'PROSES', %s)",
+            (kode, token, merk(), periode, DINGTALK_JENIS, cfg["divisi"], teks_periode, json.dumps(baris), notes, total,
+             n_komisi, jml_penerima, oleh),
+        )]
+        for k in kunci:
+            jenis, penerima, sales = k.split("|", 2)
+            perintah.append((
+                "UPDATE app_komisi SET terkunci = 1, dibayar_oleh = %s, dibayar_pada = NOW(), "
+                "bayar_id = (SELECT id FROM app_komisi_bayar WHERE kode = %s) "
+                "WHERE brand = %s AND periode = %s AND terkunci = 0 AND jenis = %s AND penerima = %s AND COALESCE(sales, '') = %s",
+                (oleh, kode, merk(), periode, jenis, penerima, sales),
+            ))
+        if kunci:
+            perintah.append((
+                "INSERT INTO app_komisi_status (so_no, jenis, penerima, dibayar, updated_by) "
+                "SELECT k.so_no, k.jenis, k.penerima, 1, %s FROM app_komisi k JOIN app_komisi_bayar b ON b.id = k.bayar_id "
+                "WHERE b.kode = %s ON DUPLICATE KEY UPDATE dibayar = 1, updated_by = VALUES(updated_by), updated_at = NOW()",
+                (oleh, kode),
+            ))
+        db.transaksi(perintah)
+    finally:
+        db.query("SELECT RELEASE_LOCK(%s)", (kunci_lock,))
+    log.info("Komisi DingTalk %s dibuat: %s baris form, %s komisi, total %s, oleh %s", kode, len(baris), n_komisi, total, oleh)
+    hasil, balas = _kirim_dingtalk({
+        "kode": kode, "brand": merk(), "jenis": DINGTALK_JENIS, "divisi": cfg["divisi"], "periode": teks_periode,
+        "baris": [{k: b[k] for k in ("proyek", "penerima", "nilai", "ket")} for b in baris],
+        "total": total, "notes": notes, "oleh": g.user.get("nama") or oleh,
+    })
+    if hasil == "OK":
+        db.query(
+            "UPDATE app_komisi_bayar SET status = 'TERKIRIM', instance_id = %s, selesai_pada = NOW() WHERE kode = %s",
+            (str(balas.get("instance_id"))[:80], kode))
+        log.info("Komisi DingTalk %s terkirim: %s", kode, balas.get("instance_id"))
+        return jsonify(ok=True, kode=kode, total=total)
+    if hasil == "GAGAL":
+        _lepas_bayar(kode, oleh, "GAGAL", balas)
+        log.warning("Komisi DingTalk %s gagal: %s", kode, balas)
+        return jsonify(pesan=balas), 502
+    db.query("UPDATE app_komisi_bayar SET status = 'CEK' WHERE kode = %s", (kode,))
+    log.warning("Komisi DingTalk %s belum ada balasan, status CEK", kode)
+    return jsonify(ok=False, cek=True, kode=kode,
+                   pesan="Belum ada balasan dari DingTalk. Cek DingTalk dulu, lalu konfirmasi di halaman Payment."), 202
+
+
+@app.post("/api/komisi/dingtalk/cek")
+def api_komisi_dingtalk_cek():
+    data = request.get_json(silent=True) or {}
+    kode = str(data.get("kode", ""))[:30]
+    aksi = data.get("aksi")
+    if aksi not in ("masuk", "batal"):
+        return jsonify(pesan="Data tidak valid."), 400
+    b = db.query_one(
+        "SELECT kode FROM app_komisi_bayar WHERE kode = %s AND brand = %s "
+        "AND (status = 'CEK' OR (status = 'PROSES' AND dibuat_pada < NOW() - INTERVAL 3 MINUTE))",
+        (kode, merk()))
+    if not b:
+        return jsonify(pesan="Pengajuan sudah tidak perlu dicek. Muat ulang halaman."), 409
+    oleh = g.user["username"]
+    if aksi == "masuk":
+        db.query(
+            "UPDATE app_komisi_bayar SET status = 'TERKIRIM', pesan = %s, selesai_pada = NOW() WHERE kode = %s",
+            (f"Dikonfirmasi manual oleh {oleh}", kode))
+    else:
+        _lepas_bayar(kode, oleh, "BATAL", f"Dibatalkan oleh {oleh}")
+    log.info("Komisi DingTalk %s dicek: %s oleh %s", kode, aksi, oleh)
+    return jsonify(ok=True)
 
 
 def _closing_omzet(bulan):
