@@ -2159,9 +2159,11 @@ def api_komisi_payment():
     for r in rows:
         r["n_perubahan"] = ubah.get(r["penerima"], 0)
     kirim = db.query(
-        "SELECT kode, status, total, jml_penerima, dibuat_oleh, DATE_FORMAT(dibuat_pada, '%%Y-%%m-%%d %%H:%%i') AS pada, "
-        "(status = 'CEK' OR (status = 'PROSES' AND dibuat_pada < NOW() - INTERVAL 3 MINUTE)) AS perlu_cek "
-        "FROM app_komisi_bayar WHERE brand = %s AND periode = %s AND status IN ('PROSES', 'CEK', 'TERKIRIM') ORDER BY id DESC",
+        "SELECT b.kode, b.approval_no, b.status, b.total, b.pot_pph, b.jml_penerima, b.dibuat_oleh, "
+        "DATE_FORMAT(b.dibuat_pada, '%%Y-%%m-%%d %%H:%%i') AS pada, "
+        "(SELECT GROUP_CONCAT(DISTINCT k.penerima ORDER BY k.penerima SEPARATOR ', ') FROM app_komisi k WHERE k.bayar_id = b.id) AS penerima, "
+        "(b.status = 'CEK' OR (b.status = 'PROSES' AND b.dibuat_pada < NOW() - INTERVAL 3 MINUTE)) AS perlu_cek "
+        "FROM app_komisi_bayar b WHERE b.brand = %s AND b.periode = %s AND b.status IN ('PROSES', 'CEK', 'TERKIRIM') ORDER BY b.id DESC",
         (merk(), periode),
     )
     return jsonify(periode=periode, rows=rows, kirim=kirim, dingtalk=bool(N8N_KOMISI_URL) and merk() in DINGTALK_BRAND)
@@ -2522,8 +2524,8 @@ def api_komisi_dingtalk():
     })
     if hasil == "OK":
         db.query(
-            "UPDATE app_komisi_bayar SET status = 'TERKIRIM', instance_id = %s, selesai_pada = NOW() WHERE kode = %s",
-            (str(balas.get("instance_id"))[:80], kode))
+            "UPDATE app_komisi_bayar SET status = 'TERKIRIM', instance_id = %s, approval_no = %s, selesai_pada = NOW() WHERE kode = %s",
+            (str(balas.get("instance_id"))[:80], str(balas.get("approval_no") or "")[:40] or None, kode))
         log.info("Komisi DingTalk %s terkirim: %s", kode, balas.get("instance_id"))
         return jsonify(ok=True, kode=kode, total=total)
     if hasil == "GAGAL":
