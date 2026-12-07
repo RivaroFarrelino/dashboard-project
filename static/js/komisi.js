@@ -43,7 +43,7 @@ const gantiSales = r => ada(r.sales_omzet) && r.sales_omzet !== r.sales;
 const salesSel = r => `${teks(r.sales)}${gantiSales(r) ? `<div class="small km-dari">dari ${esc(r.sales_omzet)}</div>` : ''}`;
 
 const pilStatus = r => (Number(r.dibayar)
-  ? `<span class="km-status sudah" title="${esc([r.dibayar_oleh, r.dibayar_pada].filter(Boolean).join(' · '))}">Sudah</span>`
+  ? `<button type="button" class="km-status sudah" data-batal="${esc(r.so_no)}" data-kode="${esc(r.approval_no || r.kode_bayar || '')}" title="${esc([r.dibayar_oleh, r.dibayar_pada, r.approval_no].filter(Boolean).join(' · '))}">Sudah</button>`
   : `<button type="button" class="km-status" data-status="${esc(r.so_no)}">Belum</button>`);
 
 async function muatInfo() {
@@ -594,6 +594,24 @@ async function simpanBayar() {
   }
 }
 
+async function batalBayar(tombol) {
+  const so = tombol.dataset.batal;
+  const kode = tombol.dataset.kode;
+  const tanya = kode
+    ? `Batalkan status dibayar ${so}?\n\nSO ini sudah masuk pengajuan DingTalk ${kode}. Form di DingTalk tidak ikut berubah.`
+    : `Batalkan status dibayar ${so}?`;
+  if (!confirm(tanya)) return;
+  tombol.disabled = true;
+  try {
+    await kirimJson('/api/komisi/batal-bayar', { so: [so] });
+    toast(`${so} kembali belum dibayar`);
+    await ulangSemua();
+  } catch (e) {
+    toast(e.message);
+    tombol.disabled = false;
+  }
+}
+
 async function bukaUbahSales(sales) {
   $('m-ubah-judul').textContent = 'Perubahan Sales';
   $('m-ubah-sub').textContent = [namaBulan(state.bulan), sales].filter(Boolean).join(' · ');
@@ -762,6 +780,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('click', e => {
     const s = e.target.closest('button[data-status]');
     if (s) bukaBayar([{ so_no: s.dataset.status }]);
+    const x = e.target.closest('button[data-batal]');
+    if (x) batalBayar(x);
   });
   $('m-sales-isi').addEventListener('change', e => {
     if (e.target.id === 'm-cek-semua') $('m-sales-isi').querySelectorAll('input[data-i]').forEach(c => { c.checked = e.target.checked; });
