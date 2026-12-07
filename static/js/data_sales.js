@@ -92,7 +92,7 @@ function renderSales() {
       const manager = tim.has(s.grup);
       return `
       <tr data-sales="${esc(s.sales)}">
-        <td><b>${esc(s.sales)}</b>${s.grup_lain && !s.grup ? `<div class="small muted">${esc(s.grup_lain)}</div>` : ''}</td>
+        <td><b>${esc(s.sales)}</b></td>
         <td><select class="km-select" data-ubah="grup">${opsiGrup(s.grup)}</select></td>
         <td>${manager ? '<span class="muted">–</span>' : `<select class="km-select" data-ubah="manager"><option value="">Tidak ada</option>${d.manager.filter(m => m !== s.sales).map(m => `<option value="${esc(m)}"${m === s.manager ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}</td>
       </tr>`;
