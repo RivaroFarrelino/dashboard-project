@@ -88,7 +88,7 @@ function renderSales() {
     return;
   }
   $('ds-sales').innerHTML = `
-    <thead><tr><th>Sales</th><th>Grup</th><th>Sales manager</th></tr></thead>
+    <thead><tr><th>Sales</th><th>Grup</th><th>Sales manager</th><th>Status</th></tr></thead>
     <tbody>${rows.map(s => {
       const manager = tim.has(s.grup);
       return `
@@ -96,18 +96,18 @@ function renderSales() {
         <td><b>${esc(s.sales)}</b></td>
         <td><select class="km-select" data-ubah="grup">${opsiGrup(s.grup)}</select></td>
         <td>${manager ? '<span class="muted">–</span>' : `<select class="km-select" data-ubah="manager"><option value="">Tidak ada</option>${d.manager.filter(m => m !== s.sales).map(m => `<option value="${esc(m)}"${m === s.manager ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>`}</td>
+        <td><label class="ds-toggle"><input type="checkbox" data-ubah="aktif"${s.aktif ? ' checked' : ''}><span></span><b>${s.aktif ? 'Aktif' : 'Tidak aktif'}</b></label></td>
       </tr>`;
     }).join('')}</tbody>`;
 }
 
 async function simpanSales(sel) {
   const tr = sel.closest('tr');
-  const isi = { tahun: state.tahun, sales: tr.dataset.sales, [sel.dataset.ubah]: sel.value };
+  const isi = { tahun: state.tahun, sales: tr.dataset.sales, [sel.dataset.ubah]: sel.type === 'checkbox' ? sel.checked : sel.value };
   sel.disabled = true;
   try {
     await kirimJson('/api/data-sales/sales', isi);
     const s = state.data.sales.find(x => x.sales === tr.dataset.sales);
-    s[sel.dataset.ubah] = sel.value || null;
     toast('Tersimpan');
     await muat();
   } catch (e) {
