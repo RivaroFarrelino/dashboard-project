@@ -76,7 +76,8 @@ async function muatSummary() {
   }
 }
 
-const bisaPilih = r => !Number(r.dibayar) && ada(r.sales);
+const bisaPilih = r => ada(r.sales);
+const isiPilih = r => ({ nilai: Number(r.nilai || 0), dibayar: Number(r.dibayar) ? 1 : 0 });
 
 function renderSummary() {
   const { rows, total, halaman, ukuran } = state.s.data;
@@ -100,7 +101,7 @@ function renderSummary() {
     </tr></thead>
     <tbody>${rows.map(r => `
       <tr>
-        <td class="cek">${bisaPilih(r) ? `<input type="checkbox" data-pilih="${esc(r.so_no)}" data-nilai="${Number(r.nilai || 0)}" aria-label="Pilih ${esc(r.so_no)}">` : ''}</td>
+        <td class="cek">${bisaPilih(r) ? `<input type="checkbox" data-pilih="${esc(r.so_no)}" aria-label="Pilih ${esc(r.so_no)}">` : ''}</td>
         <td><b>${esc(r.so_no)}</b></td>
         <td>${teks(r.project_code)}</td>
         <td class="wrap">${teks(r.project_name)}</td>
@@ -127,28 +128,57 @@ function kosongkanPilih() {
 
 function renderPilih() {
   const d = state.s.data;
-  const n = state.s.semua ? Number(d ? d.total : 0) : state.s.pilih.size;
-  const nilai = state.s.semua ? null : [...state.s.pilih.values()].reduce((a, v) => a + Number(v || 0), 0);
+  const pilih = [...state.s.pilih.values()];
+  const nSudah = state.s.semua ? 0 : pilih.filter(v => v.dibayar).length;
+  const nBelum = state.s.semua ? Number(d ? d.total : 0) : pilih.length - nSudah;
+  const n = nBelum + nSudah;
+  const nilai = pilih.reduce((a, v) => a + v.nilai, 0);
   $('s-aksi').hidden = !n;
   document.body.classList.toggle('ada-aksi', n > 0);
   $('s-pilih-info').textContent = state.s.semua ? 'Semua SO belum dibayar' : `${fmtAngka.format(n)} SO dipilih`;
-  $('s-pilih-nilai').textContent = nilai === null ? 'Sesuai filter' : `Komisi ${fmtAngka.format(nilai)}`;
+  $('s-pilih-nilai').textContent = state.s.semua ? 'Sesuai filter'
+    : [nBelum ? `${fmtAngka.format(nBelum)} belum` : '', nSudah ? `${fmtAngka.format(nSudah)} sudah` : '', `Komisi ${fmtAngka.format(nilai)}`].filter(Boolean).join(' · ');
+  $('s-tandai-sudah').hidden = !nBelum;
+  $('s-batal-bayar').hidden = !nSudah;
   const semuaHal = $('s-cek-semua');
   const bisa = d ? d.rows.filter(bisaPilih) : [];
+  const tercentang = r => (state.s.semua ? !Number(r.dibayar) : state.s.pilih.has(r.so_no));
   if (semuaHal && d) {
-    const dipilih = bisa.filter(r => state.s.semua || state.s.pilih.has(r.so_no)).length;
+    const dipilih = bisa.filter(tercentang).length;
     semuaHal.disabled = !bisa.length;
     semuaHal.checked = dipilih > 0 && dipilih === bisa.length;
     semuaHal.indeterminate = dipilih > 0 && dipilih < bisa.length;
   }
-  document.querySelectorAll('#tbl-summary input[data-pilih]').forEach(c => { c.checked = state.s.semua || state.s.pilih.has(c.dataset.pilih); });
+  document.querySelectorAll('#tbl-summary input[data-pilih]').forEach(c => {
+    const r = d.rows.find(x => x.so_no === c.dataset.pilih);
+    c.checked = Boolean(r) && tercentang(r);
+  });
   const ajak = $('s-ajak');
   if (ajak && d) {
-    const halPenuh = bisa.length && bisa.every(r => state.s.pilih.has(r.so_no));
+    const belumHal = bisa.filter(r => !Number(r.dibayar));
+    const halPenuh = belumHal.length && belumHal.every(r => state.s.pilih.has(r.so_no));
     ajak.hidden = !(state.s.semua || (halPenuh && d.total > d.rows.length));
     ajak.innerHTML = state.s.semua
       ? `Semua SO belum dibayar sesuai filter dipilih. <button type="button" class="km-link" data-ajak="batal">Batal</button>`
-      : `${fmtAngka.format(bisa.length)} SO di halaman ini dipilih. <button type="button" class="km-link" data-ajak="semua">Pilih semua yang belum dibayar</button>`;
+      : `${fmtAngka.format(belumHal.length)} SO di halaman ini dipilih. <button type="button" class="km-link" data-ajak="semua">Pilih semua yang belum dibayar</button>`;
+  }
+}
+
+async function batalBayarBanyak() {
+  const so = [...state.s.pilih.entries()].filter(([, v]) => v.dibayar).map(([k]) => k);
+  if (!so.length) return;
+  if (!confirm(`Batalkan status dibayar ${fmtAngka.format(so.length)} SO?\n\nKalau ada yang sudah masuk pengajuan DingTalk, form di DingTalk tidak ikut berubah.`)) return;
+  const b = $('s-batal-bayar');
+  b.disabled = true;
+  try {
+    const h = await kirimJson('/api/komisi/batal-bayar', { so });
+    kosongkanPilih();
+    toast(`${fmtAngka.format(h.jumlah)} SO kembali belum dibayar`);
+    await ulangSemua();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    b.disabled = false;
   }
 }
 
@@ -690,13 +720,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     const bisa = d.rows.filter(bisaPilih);
     if (e.target.id === 's-cek-semua') {
       state.s.semua = false;
-      bisa.forEach(r => { if (e.target.checked) state.s.pilih.set(r.so_no, r.nilai); else state.s.pilih.delete(r.so_no); });
+      bisa.forEach(r => { if (e.target.checked) state.s.pilih.set(r.so_no, isiPilih(r)); else state.s.pilih.delete(r.so_no); });
     } else if (e.target.dataset.pilih) {
       if (state.s.semua) {
         state.s.semua = false;
-        bisa.forEach(r => state.s.pilih.set(r.so_no, r.nilai));
+        bisa.filter(r => !Number(r.dibayar)).forEach(r => state.s.pilih.set(r.so_no, isiPilih(r)));
       }
-      if (e.target.checked) state.s.pilih.set(e.target.dataset.pilih, Number(e.target.dataset.nilai));
+      const r = d.rows.find(x => x.so_no === e.target.dataset.pilih);
+      if (e.target.checked && r) state.s.pilih.set(r.so_no, isiPilih(r));
       else state.s.pilih.delete(e.target.dataset.pilih);
     }
     renderPilih();
@@ -710,8 +741,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   $('s-pilih-batal').addEventListener('click', kosongkanPilih);
   $('s-tandai-sudah').addEventListener('click', () => {
-    bukaBayar(state.s.semua ? state.s.filterPilih : [...state.s.pilih.keys()].map(so_no => ({ so_no })));
+    bukaBayar(state.s.semua ? state.s.filterPilih : [...state.s.pilih.entries()].filter(([, v]) => !v.dibayar).map(([so_no]) => ({ so_no })));
   });
+  $('s-batal-bayar').addEventListener('click', batalBayarBanyak);
   segmen('s-status', 'status');
   $('s-prev').addEventListener('click', () => { state.s.halaman -= 1; muatSummary(); });
   $('s-next').addEventListener('click', () => { state.s.halaman += 1; muatSummary(); });
