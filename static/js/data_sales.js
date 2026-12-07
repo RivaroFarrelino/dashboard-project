@@ -39,6 +39,7 @@ function kartuGrup(g) {
       <div class="ds-kartu-head">
         <b>${esc(g.kode)}</b>
         <span class="muted small">${tim ? 'Sales manager' : `${fmtAngka.format(g.jumlah || 0)} sales`}</span>
+        <button type="button" class="ds-hapus" data-hapus="${esc(g.kode)}" aria-label="Hapus grup ${esc(g.kode)}" title="Hapus grup"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
       </div>
       <label class="ds-field"><span>${tim ? 'Batas omzet tim' : 'Batas omzet'}</span>
         <span class="ds-input rp"><i>Rp</i><input name="batas" inputmode="numeric" value="${rpTeks(g.batas_omzet)}"></span></label>
@@ -150,6 +151,22 @@ document.addEventListener('DOMContentLoaded', () => {
     f.classList.add('diubah');
   });
   $('ds-grup').addEventListener('submit', e => { e.preventDefault(); simpanGrup(e.target); });
+  $('ds-grup').addEventListener('click', async e => {
+    const h = e.target.closest('[data-hapus]');
+    if (!h) return;
+    const g = state.data.grup.find(x => x.kode === h.dataset.hapus);
+    const n = state.data.sales.filter(x => x.grup === h.dataset.hapus).length;
+    if (!confirm(`Hapus grup ${h.dataset.hapus} tahun ${state.tahun}?${n ? ` ${n} sales jadi tanpa grup.` : ''}`)) return;
+    h.disabled = true;
+    try {
+      await kirimJson('/api/data-sales/grup/hapus', { tahun: state.tahun, kode: g.kode });
+      toast('Grup dihapus');
+      muat();
+    } catch (err) {
+      toast(err.message);
+      h.disabled = false;
+    }
+  });
   $('ds-salin').addEventListener('click', async () => {
     if (!confirm(`Salin grup dan anggota dari ${state.tahun - 1} ke ${state.tahun}?`)) return;
     try {
