@@ -2156,17 +2156,8 @@ def api_komisi_payment():
             (merk(), dari, sampai, merk(), dari, sampai),
         ):
             ubah[r["s"]] = int(r["n"])
-    rincian = {}
-    for r in db.query(
-        "SELECT k.penerima, k.jenis, COALESCE(k.sales, '') AS sales, COUNT(*) AS n_so, SUM(k.nilai) AS nilai, "
-        "SUM(k.terkunci) AS n_dibayar FROM app_komisi k WHERE k.brand = %s AND k.periode = %s "
-        "GROUP BY k.penerima, k.jenis, k.sales",
-        (merk(), periode),
-    ):
-        rincian.setdefault(r["penerima"], []).append(r)
     for r in rows:
         r["n_perubahan"] = ubah.get(r["penerima"], 0)
-        r["rincian"] = sorted(rincian.get(r["penerima"], []), key=lambda x: (x["jenis"] == "INDIVIDU", x["sales"]))
     kirim = db.query(
         "SELECT kode, status, total, jml_penerima, dibuat_oleh, DATE_FORMAT(dibuat_pada, '%%Y-%%m-%%d %%H:%%i') AS pada, "
         "(status = 'CEK' OR (status = 'PROSES' AND dibuat_pada < NOW() - INTERVAL 3 MINUTE)) AS perlu_cek "
