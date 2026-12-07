@@ -2,9 +2,10 @@ const $ = id => document.getElementById(id);
 const state = {
   tab: 'summary', info: null, bulan: '', os: null,
   s: { halaman: 1, status: '', data: null, urut: 0, pilih: new Map(), semua: false, filterPilih: null },
-  p: { bulan: '', data: null, urut: 0 },
+  p: { bulan: '', data: null, urut: 0, buka: new Set(), pilih: new Map() },
   detail: null,
-  bayar: null
+  bayar: null,
+  dt: null
 };
 
 function tampilPesan(t) {
@@ -177,29 +178,242 @@ function renderPayment() {
   $('k-belum').textContent = ringkas(total - sudah);
   $('k-belum-sub').textContent = `${fmtAngka.format(nBaris - nBayar)} komisi · ${fmtAngka.format(rows.length)} penerima`;
   $('p-judul').textContent = `Payment ${namaBulan(state.bulan)}`;
+  renderCek();
+  renderKirim();
   if (!rows.length) {
     $('tbl-payment').innerHTML = `<tbody><tr><td class="loading">Tidak ada pelunasan di ${namaBulan(state.bulan)}.</td></tr></tbody>`;
+    renderPilihP();
     return;
   }
+  const chev = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
   $('tbl-payment').innerHTML = `
     <thead><tr>
-      <th>Penerima</th><th class="num">SO</th><th class="num">Komisi Sales</th><th class="num">Komisi Tim</th>
-      <th class="num">Total</th><th>Dibayar</th><th></th>
+      <th class="cek"><label class="cek-area"><input type="checkbox" id="p-cek-semua" aria-label="Pilih semua"></label></th>
+      <th>Penerima</th><th class="num">SO</th><th class="num">Komisi</th><th>Dibayar</th><th></th><th class="km-chev"></th>
     </tr></thead>
-    <tbody>${rows.map(r => {
-      const pct = Number(r.n_baris) ? Math.round(Number(r.n_dibayar) / Number(r.n_baris) * 100) : 0;
+    ${rows.map(r => {
+      const p = r.penerima || '';
+      const buka = state.p.buka.has(p);
       return `
-      <tr data-penerima="${esc(r.penerima || '')}" tabindex="0">
+      <tbody class="km-grup${buka ? ' buka' : ''}">
+      <tr class="km-p" data-p="${esc(p)}" tabindex="0">
+        <td class="cek">${bisaBayar(r) ? `<label class="cek-area"><input type="checkbox" data-pp="${esc(p)}" aria-label="Pilih ${esc(p)}"></label>` : ''}</td>
         <td><b>${teks(r.penerima)}</b></td>
         <td class="num">${fmtAngka.format(r.n_so)}</td>
-        <td class="num">${angka(r.individu)}</td>
-        <td class="num">${angka(r.tim)}</td>
         <td class="num"><b>${angka(r.total)}</b></td>
-        <td><div class="pct-cell"><div class="bar ${pct >= 100 ? 'full' : ''}"><span style="width:${pct}%"></span></div><span class="v">${fmtAngka.format(r.n_dibayar)}/${fmtAngka.format(r.n_baris)}</span></div></td>
-        <td>${r.n_perubahan ? `<button type="button" class="badge b-amber km-ubah" data-ubah="${esc(r.penerima)}">${r.n_perubahan} perubahan</button>` : ''}</td>
-      </tr>`;
-    }).join('')}
-    </tbody>`;
+        <td>${barDibayar(r.n_dibayar, r.n_baris)}</td>
+        <td>${r.n_perubahan ? `<button type="button" class="badge b-amber km-ubah" data-ubah="${esc(p)}">${r.n_perubahan} perubahan</button>` : ''}</td>
+        <td class="km-chev">${chev}</td>
+      </tr>
+      ${(r.rincian || []).map(x => `
+      <tr class="km-r" data-detail="${esc(p)}">
+        <td></td>
+        <td>${x.jenis === 'TIM' ? `Tim <span class="muted">·</span> ${teks(x.sales)}` : 'Pribadi'}</td>
+        <td class="num">${fmtAngka.format(x.n_so)}</td>
+        <td class="num">${angka(x.nilai)}</td>
+        <td>${Number(x.n_dibayar) >= Number(x.n_so) ? '<span class="km-lunas">Dibayar</span>' : Number(x.n_dibayar) ? `<span class="muted small">${fmtAngka.format(x.n_dibayar)}/${fmtAngka.format(x.n_so)} dibayar</span>` : ''}</td>
+        <td></td><td></td>
+      </tr>`).join('')}
+      </tbody>`;
+    }).join('')}`;
+  renderPilihP();
+}
+
+const bisaBayar = r => Number(r.n_dibayar) < Number(r.n_baris) && ada(r.penerima);
+
+const barDibayar = (n, dari) => {
+  const pct = Number(dari) ? Math.round(Number(n) / Number(dari) * 100) : 0;
+  return `<div class="pct-cell"><div class="bar ${pct >= 100 ? 'full' : ''}"><span style="width:${pct}%"></span></div><span class="v">${fmtAngka.format(n)}/${fmtAngka.format(dari)}</span></div>`;
+};
+
+function renderCek() {
+  const cek = (state.p.data.kirim || []).filter(k => Number(k.perlu_cek));
+  $('p-cek').innerHTML = cek.map(k => `
+    <div class="alert km-cek">
+      <span>Pengajuan <b>${esc(k.kode)}</b> (${angka(k.total)}) belum ada balasan dari DingTalk. Sudah masuk di DingTalk?</span>
+      <span class="km-cek-aksi">
+        <button type="button" class="btn-sm" data-cek="masuk" data-kode="${esc(k.kode)}">Sudah masuk</button>
+        <button type="button" class="btn-sm" data-cek="batal" data-kode="${esc(k.kode)}">Tidak masuk</button>
+      </span>
+    </div>`).join('');
+}
+
+function renderKirim() {
+  const kirim = (state.p.data.kirim || []).filter(k => k.status === 'TERKIRIM');
+  $('p-kirim').innerHTML = kirim.length ? `
+    <div class="km-kirim">
+      <div class="km-kirim-judul">Terkirim ke DingTalk</div>
+      ${kirim.map(k => `
+        <div class="km-kirim-baris">
+          <b>${esc(k.kode)}</b>
+          <span class="muted">${fmtAngka.format(k.jml_penerima)} penerima</span>
+          <span class="num"><b>${angka(k.total)}</b></span>
+          <span class="muted small">${esc(k.dibuat_oleh)} · ${tanggal(k.pada)} ${esc(String(k.pada || '').slice(11, 16))}</span>
+        </div>`).join('')}
+    </div>` : '';
+}
+
+function kosongkanPilihP() {
+  state.p.pilih.clear();
+  renderPilihP();
+}
+
+function renderPilihP() {
+  const d = state.p.data;
+  const bisa = d ? d.rows.filter(bisaBayar) : [];
+  [...state.p.pilih.keys()].forEach(p => { if (!bisa.some(r => r.penerima === p)) state.p.pilih.delete(p); });
+  const n = state.p.pilih.size;
+  const nilai = [...state.p.pilih.values()].reduce((a, v) => a + Number(v || 0), 0);
+  $('p-aksi').hidden = !n || state.tab !== 'payment';
+  document.body.classList.toggle('ada-aksi', !$('p-aksi').hidden || !$('s-aksi').hidden);
+  $('p-pilih-info').textContent = `${fmtAngka.format(n)} sales dipilih`;
+  $('p-pilih-nilai').textContent = `Belum dibayar ${fmtAngka.format(nilai)}`;
+  document.querySelectorAll('#tbl-payment input[data-pp]').forEach(c => { c.checked = state.p.pilih.has(c.dataset.pp); });
+  const semua = $('p-cek-semua');
+  if (semua) {
+    semua.disabled = !bisa.length;
+    semua.checked = n > 0 && n === bisa.length;
+    semua.indeterminate = n > 0 && n < bisa.length;
+  }
+}
+
+const belumDibayar = r => Number(r.total || 0) - Number(r.nilai_dibayar || 0);
+
+const buatToken = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+const angkaBulat = v => Number(String(v ?? '').replace(/\D/g, '')) || 0;
+
+async function bukaDingtalk() {
+  const penerima = state.p.data.rows.map(r => r.penerima).filter(p => state.p.pilih.has(p));
+  if (!penerima.length) return;
+  state.dt = null;
+  $('m-dt-isi').innerHTML = '<div class="loading">Memuat…</div>';
+  $('m-dt-kirim').disabled = true;
+  bukaModal('m-dt');
+  try {
+    const d = await kirimJson('/api/komisi/dingtalk/draf', { periode: state.bulan, penerima });
+    state.dt = {
+      token: buatToken(), periode: state.bulan, draf: d, kirim: false,
+      baris: d.baris.map(b => ({ ...b, asal: b.nilai }))
+    };
+    renderDingtalk();
+  } catch (e) {
+    $('m-dt-isi').innerHTML = `<div class="alert">${esc(e.message)}</div>`;
+  }
+}
+
+function opsiDatalist(id, nilai) {
+  return `<datalist id="${id}">${[...new Set(nilai.filter(Boolean))].map(v => `<option value="${esc(v)}"></option>`).join('')}</datalist>`;
+}
+
+function htmlBarisDt(b, i) {
+  const ubah = b.kunci && b.nilai !== b.asal;
+  return `
+    <tr data-r="${i}">
+      <td class="dt-no">${i + 1}</td>
+      <td><textarea class="dt-in dt-ta" data-f="proyek" rows="1" maxlength="200" aria-label="Proyek baris ${i + 1}">${esc(b.proyek)}</textarea>${b.kunci ? `<div class="dt-so">${fmtAngka.format(b.n_so)} SO</div>` : ''}</td>
+      <td><input class="dt-in" data-f="penerima" list="dl-penerima" value="${esc(b.penerima)}" maxlength="100" aria-label="Penerima baris ${i + 1}"></td>
+      <td class="num"><input class="dt-in dt-nilai${ubah ? ' diubah' : ''}" data-f="nilai" inputmode="numeric" value="${b.nilai ? fmtAngka.format(b.nilai) : ''}" ${ubah ? `title="Awal ${fmtAngka.format(b.asal)}"` : ''} aria-label="Nilai baris ${i + 1}"></td>
+      <td><textarea class="dt-in dt-ta" data-f="ket" rows="1" maxlength="200" aria-label="Ket baris ${i + 1}">${esc(b.ket)}</textarea></td>
+      <td class="dt-aksi">
+        <button type="button" class="ds-hapus" data-dt="salin" title="Copy" aria-label="Copy baris ${i + 1}"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
+        <button type="button" class="ds-hapus" data-dt="hapus" title="Delete" aria-label="Hapus baris ${i + 1}"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+      </td>
+    </tr>`;
+}
+
+function renderDingtalk(pesan) {
+  const { draf, baris } = state.dt;
+  $('m-dt-isi').innerHTML = `
+    ${pesan ? `<div class="alert">${esc(pesan)}</div>` : ''}
+    <div class="dt-form">
+      <label class="dt-f"><span><i>*</i>Jenis</span><select class="dt-in" disabled><option>${esc(draf.jenis)}</option></select></label>
+      <label class="dt-f"><span><i>*</i>Divisi</span><select class="dt-in" disabled><option>${esc(draf.divisi)}</option></select></label>
+      <label class="dt-f"><span>Periode</span><input class="dt-in" id="dt-periode" value="${esc(state.dt.periodeTeks ?? draf.periode_teks)}" maxlength="60"></label>
+      <div class="dt-f">
+        <span>${esc(draf.jenis)}</span>
+        <div class="table-wrap"><table class="tbl dt-tbl">
+          <thead><tr><th class="dt-no"></th><th><i>*</i>Proyek</th><th><i>*</i>Penerima</th><th class="num"><i>*</i>Nilai</th><th>Ket.</th><th class="dt-aksi"></th></tr></thead>
+          <tbody id="dt-baris">${baris.map(htmlBarisDt).join('')}</tbody>
+          <tfoot><tr><td></td><td colspan="2"><b>Total</b></td><td class="num"><b id="dt-total"></b></td><td colspan="2"></td></tr></tfoot>
+        </table></div>
+        <button type="button" class="btn-sm dt-tambah" id="dt-tambah">+ Tambah</button>
+      </div>
+      <label class="dt-f"><span>Grand Total</span><input class="dt-in" id="dt-grand" readonly tabindex="-1"></label>
+      <label class="dt-f"><span>Notes</span><input class="dt-in" id="dt-notes" value="${esc(state.dt.notes || '')}" maxlength="300"></label>
+    </div>
+    ${opsiDatalist('dl-penerima', draf.baris.map(b => b.penerima))}`;
+  $('m-dt-isi').querySelectorAll('.dt-ta').forEach(tinggiOtomatis);
+  hitungDingtalk();
+}
+
+function tinggiOtomatis(el) {
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
+
+function hitungDingtalk() {
+  const { baris } = state.dt;
+  const total = baris.reduce((a, b) => a + (Number(b.nilai) || 0), 0);
+  $('dt-total').textContent = fmtAngka.format(total);
+  $('dt-grand').value = fmtAngka.format(total);
+  const lengkap = baris.length > 0 && baris.every(b => b.proyek.trim() && b.penerima.trim() && Number(b.nilai) > 0);
+  $('m-dt-kirim').disabled = !lengkap || state.dt.kirim;
+}
+
+function ubahBarisDt(aksi, i) {
+  const { baris } = state.dt;
+  if (aksi === 'hapus') baris.splice(i, 1);
+  if (aksi === 'salin') baris.splice(i + 1, 0, { ...baris[i], kunci: '', n_so: 0, asal: 0 });
+  if (aksi === 'tambah') baris.push({ kunci: '', proyek: state.dt.draf.proyek || '', penerima: '', nilai: 0, ket: state.dt.draf.ket || '', n_so: 0, asal: 0 });
+  simpanFormDt();
+  renderDingtalk();
+}
+
+function simpanFormDt() {
+  if (!$('dt-periode')) return;
+  state.dt.periodeTeks = $('dt-periode').value;
+  state.dt.notes = $('dt-notes').value;
+}
+
+async function kirimDingtalk() {
+  if (!state.dt || state.dt.kirim) return;
+  simpanFormDt();
+  const b = $('m-dt-kirim');
+  state.dt.kirim = true;
+  b.disabled = true;
+  b.classList.add('proses');
+  $('m-dt-kirim-teks').textContent = 'Mengirim…';
+  try {
+    const h = await kirimJson('/api/komisi/dingtalk', {
+      token: state.dt.token, periode: state.dt.periode, periode_teks: state.dt.periodeTeks.trim(), notes: state.dt.notes.trim(),
+      baris: state.dt.baris.map(x => ({ kunci: x.kunci, proyek: x.proyek.trim(), penerima: x.penerima.trim(), nilai: Number(x.nilai), ket: x.ket.trim() }))
+    });
+    tutupModal($('m-dt'));
+    kosongkanPilihP();
+    toast(h.cek ? h.pesan : `Terkirim ke DingTalk · ${h.kode}`);
+    await ulangSemua();
+  } catch (e) {
+    state.dt.token = buatToken();
+    state.dt.kirim = false;
+    renderDingtalk(e.message);
+    $('m-dt-isi').scrollTop = 0;
+  } finally {
+    b.classList.remove('proses');
+    $('m-dt-kirim-teks').textContent = 'Kirim ke DingTalk';
+  }
+}
+
+async function cekKirim(kode, aksi, tombol) {
+  if (aksi === 'batal' && !confirm(`Pengajuan ${kode} tidak masuk DingTalk? Komisinya kembali jadi belum dibayar.`)) return;
+  tombol.disabled = true;
+  try {
+    await kirimJson('/api/komisi/dingtalk/cek', { kode, aksi });
+    toast(aksi === 'masuk' ? `${kode} ditandai terkirim` : `${kode} dibatalkan`);
+    await ulangSemua();
+  } catch (e) {
+    toast(e.message);
+    tombol.disabled = false;
+  }
 }
 
 function bukaModal(id) {
@@ -415,6 +629,8 @@ function gantiBulan(b) {
   try { localStorage.setItem('komisi_bulan', b); } catch (e) {}
   state.s.halaman = 1;
   kosongkanPilih();
+  state.p.buka.clear();
+  kosongkanPilihP();
   state.os.set(b);
   muatPayment();
   if (state.tab === 'summary') muatSummary();
@@ -424,6 +640,7 @@ function pilihTab(tab, simpan) {
   if (tab !== 'summary') kosongkanPilih();
   if (!['summary', 'payment'].includes(tab)) tab = 'summary';
   state.tab = tab;
+  kosongkanPilihP();
   document.querySelectorAll('.cek-tab').forEach(b => b.classList.toggle('aktif', b.dataset.tab === tab));
   document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== tab; });
   if (simpan) history.replaceState(null, '', `#${tab}`);
@@ -479,16 +696,70 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('.cek-tab').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab !== state.tab) pilihTab(b.dataset.tab, true); }));
 
   $('p-ubah-sales').addEventListener('click', () => bukaUbahSales(''));
+  const togglePenerima = tr => {
+    const p = tr.dataset.p;
+    if (state.p.buka.has(p)) state.p.buka.delete(p); else state.p.buka.add(p);
+    tr.parentElement.classList.toggle('buka', state.p.buka.has(p));
+  };
   $('tbl-payment').addEventListener('click', e => {
     const u = e.target.closest('[data-ubah]');
-    if (u) { e.stopPropagation(); bukaUbahSales(u.dataset.ubah); return; }
-    const tr = e.target.closest('tr[data-penerima]');
-    if (tr) bukaSales(tr.dataset.penerima);
+    if (u) { bukaUbahSales(u.dataset.ubah); return; }
+    if (e.target.closest('.cek-area')) return;
+    const r = e.target.closest('tr[data-detail]');
+    if (r) { bukaSales(r.dataset.detail); return; }
+    const tr = e.target.closest('tr.km-p');
+    if (tr) togglePenerima(tr);
   });
   $('tbl-payment').addEventListener('keydown', e => {
-    const tr = e.target.closest('tr[data-penerima]');
-    if (tr && e.key === 'Enter') bukaSales(tr.dataset.penerima);
+    const tr = e.target.closest('tr.km-p');
+    if (tr && e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); togglePenerima(tr); }
   });
+  $('tbl-payment').addEventListener('change', e => {
+    const rows = state.p.data ? state.p.data.rows : [];
+    if (e.target.id === 'p-cek-semua') {
+      rows.filter(bisaBayar).forEach(r => { if (e.target.checked) state.p.pilih.set(r.penerima, belumDibayar(r)); else state.p.pilih.delete(r.penerima); });
+    } else if (e.target.dataset.pp !== undefined) {
+      const r = rows.find(x => x.penerima === e.target.dataset.pp);
+      if (e.target.checked && r) state.p.pilih.set(r.penerima, belumDibayar(r)); else state.p.pilih.delete(e.target.dataset.pp);
+    }
+    renderPilihP();
+  });
+  $('p-pilih-batal').addEventListener('click', kosongkanPilihP);
+  $('p-bayar').addEventListener('click', bukaDingtalk);
+  $('p-cek').addEventListener('click', e => {
+    const b = e.target.closest('button[data-cek]');
+    if (b) cekKirim(b.dataset.kode, b.dataset.cek, b);
+  });
+
+  $('m-dt-isi').addEventListener('input', e => {
+    if (!state.dt) return;
+    const tr = e.target.closest('tr[data-r]');
+    if (!tr || !e.target.dataset.f) return;
+    const b = state.dt.baris[Number(tr.dataset.r)];
+    const f = e.target.dataset.f;
+    if (f === 'nilai') {
+      b.nilai = angkaBulat(e.target.value);
+      e.target.classList.toggle('diubah', Boolean(b.kunci) && b.nilai !== b.asal);
+      e.target.title = b.kunci && b.nilai !== b.asal ? `Awal ${fmtAngka.format(b.asal)}` : '';
+    } else {
+      b[f] = e.target.value;
+      if (e.target.classList.contains('dt-ta')) tinggiOtomatis(e.target);
+    }
+    hitungDingtalk();
+  });
+  $('m-dt-isi').addEventListener('focusout', e => {
+    if (e.target.dataset && e.target.dataset.f === 'nilai') {
+      const n = angkaBulat(e.target.value);
+      e.target.value = n ? fmtAngka.format(n) : '';
+    }
+  });
+  $('m-dt-isi').addEventListener('click', e => {
+    if (!state.dt || state.dt.kirim) return;
+    if (e.target.closest('#dt-tambah')) { ubahBarisDt('tambah'); return; }
+    const a = e.target.closest('[data-dt]');
+    if (a) ubahBarisDt(a.dataset.dt, Number(a.closest('tr[data-r]').dataset.r));
+  });
+  $('m-dt-kirim').addEventListener('click', kirimDingtalk);
 
   document.addEventListener('click', e => {
     const s = e.target.closest('button[data-status]');
