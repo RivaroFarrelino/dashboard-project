@@ -1968,7 +1968,7 @@ def _hitung_komisi(where_sql="", params=()):
         "FROM v_project_so p "
         "LEFT JOIN (SELECT so_no, MIN(tanggal) AS tgl_omzet FROM v_omzet GROUP BY so_no) om ON om.so_no = p.so_no "
         "LEFT JOIN app_so_sales_omzet m ON m.so_no = p.so_no "
-        "WHERE p.brand = %s " + where_sql,
+        "WHERE p.brand = %s AND COALESCE(p.external_document_no, '') NOT REGEXP '/C(/|$)' " + where_sql,
         [merk()] + list(params),
     )
     aturan = _AturanKomisi([r["bulan_omzet"] for r in rows])
@@ -1981,6 +1981,7 @@ def _hitung_komisi(where_sql="", params=()):
         grup_tim, pct_tim = aturan.tim(manager, bulan)
         if manager and manager == r["sales_now"]:
             grup, pct = grup_tim, pct_tim
+            grup_tim, pct_tim = None, None
         if r["sales_now"] in aturan.nonaktif:
             grup, pct = None, None
         dpp = Decimal(r["dpp"] or 0)
@@ -1999,7 +2000,7 @@ def _segarkan_komisi(paksa=False):
         "SELECT DATE_FORMAT(MAX(finished_at), '%%Y-%%m-%%d %%H:%%i:%%s') AS t FROM app_sync_log WHERE brand = %s AND status = 'OK'",
         (merk(),),
     ) or {}
-    tanda = f"{sync.get('t') or '-'}|p4"
+    tanda = f"{sync.get('t') or '-'}|p5"
 
     def masih_segar():
         stamp = db.query_one(
