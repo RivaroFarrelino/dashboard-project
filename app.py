@@ -368,8 +368,9 @@ def api_project(kode):
         (merk(), kode),
     ) or {}
 
+    lihat_komisi = not (g.user and g.user["peran"] == "SALES")
     for r in so_rows:
-        k = komisi.get(r["so_no"], {})
+        k = komisi.get(r["so_no"], {}) if lihat_komisi else {}
         r["komisi"] = {key: k.get(key) for key in (
             "grup", "pct_komisi", "nilai_komisi", "grup_tim", "pct_tim", "nilai_tim",
             "tanggal_keluar_komisi", "bulan_komisi")}
