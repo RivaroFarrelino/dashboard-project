@@ -551,13 +551,14 @@ function renderSo(rows, h = {}) {
   const nValas = valas ? 3 : 0;
   const nOmzet = Math.max(1, ...rows.map(r => r.omzet.length));
   const omzetHead = Array.from({ length: nOmzet }, (_, i) => `<th class="num">${labelOmzet(i)}</th>`).join('');
+  const lihatKomisi = !document.body.classList.contains('peran-sales');
   const head = `
     <thead>
       <tr class="grp">
         <th class="g-so sticky" colspan="1"></th>
         <th class="g-so" colspan="${16 + nValas}">Sales Order</th>
         <th class="g-omzet" colspan="${nOmzet + 2}">Omzet</th>
-        <th class="g-komisi" colspan="6">Komisi</th>
+        ${lihatKomisi ? '<th class="g-komisi" colspan="6">Komisi</th>' : ''}
         <th></th>
       </tr>
       <tr>
@@ -568,8 +569,8 @@ function renderSo(rows, h = {}) {
         <th class="num">Total Kontrak</th><th class="num">Nilai SO</th>
         <th>Paid × Kontrak</th><th>FG Finish</th><th>Shipment</th><th>FG Tagih</th>
         <th class="sep">Tanggal</th>${omzetHead}<th class="num">Cash In</th>
-        <th class="sep num">% Komisi Sales</th><th class="num">Nilai Komisi</th><th class="num">% Komisi Tim</th>
-        <th class="num">Nilai Komisi Tim</th><th>Tanggal Terakhir Pelunasan</th><th>Bulan Komisi</th>
+        ${lihatKomisi ? `<th class="sep num">% Komisi Sales</th><th class="num">Nilai Komisi</th><th class="num">% Komisi Tim</th>
+        <th class="num">Nilai Komisi Tim</th><th>Tanggal Terakhir Pelunasan</th><th>Bulan Komisi</th>` : ''}
         <th class="sep"></th>
       </tr>
     </thead>`;
@@ -603,12 +604,12 @@ function renderSo(rows, h = {}) {
         <td class="sep" title="${r.omzet.length ? '' : 'Belum mencapai DP sesuai TOP'}">${tanggal(r.omzet.length ? r.omzet[0].tanggal : null)}</td>
         ${omzet}
         <td class="num">${angka(r.paid)}</td>
-        <td class="sep num">${persenKomisi(k.pct_komisi)}</td>
+        ${lihatKomisi ? `<td class="sep num">${persenKomisi(k.pct_komisi)}</td>
         <td class="num">${angka(k.nilai_komisi)}</td>
         <td class="num">${persenKomisi(k.pct_tim)}</td>
         <td class="num">${angka(k.nilai_tim)}</td>
         <td>${tanggal(k.tanggal_keluar_komisi)}</td>
-        <td>${bulan(k.bulan_komisi)}</td>
+        <td>${bulan(k.bulan_komisi)}</td>` : ''}
         <td class="sep"><div class="so-aksi"><button class="btn-sm" data-dokumen="${esc(r.so_no)}">Proforma / Invoice</button><button class="btn-sm" data-koreksi="${esc(r.so_no)}">Ubah Data</button></div></td>
       </tr>`;
   }).join('');
