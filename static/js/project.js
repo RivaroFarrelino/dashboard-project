@@ -714,20 +714,17 @@ async function bukaDokumen(so) {
     const data = await ambilJson(`/api/so/${encodeURIComponent(so)}/dokumen`);
     state.dokumen = data;
     const s = data.so;
-    const minus = (data.proforma || []).filter(p => !p.is_batal && !p.hilang_di_bc && Number(p.nilai) < 0)
-      .reduce((a, p) => a + Number(p.nilai), 0);
-    const akumulasi = Number(s.paid || 0) + minus;
     $('m-judul').textContent = `SO ${s.so_no} · ${s.customer || ''} · ${s.project_code || ''}`;
     $('m-kpi').innerHTML = [
       ['Proforma Created', angka(s.pi_created)],
-      ['Akumulasi Proforma', angka(akumulasi), minus ? `+${fmtAngka.format(s.paid || 0)} · −${fmtAngka.format(-minus)}` : ''],
+      ['Proforma Paid', angka(s.paid)],
       ...(Number(s.nopay_in) ? [['NO-PAY In', angka(s.nopay_in)]] : []),
       ...(Number(s.nopay_out) ? [['NO-PAY Out', angka(s.nopay_out)]] : []),
       ['% Created / Kontrak', persen(s.pct_pi)],
-      ['% Akumulasi / Kontrak', persen(Number(s.kontrak) ? akumulasi / Number(s.kontrak) * 100 : s.pct_paid)],
+      ['% Paid / Kontrak', persen(s.pct_paid)],
       ['Invoice Created', angka(s.invoice_created)],
       ['Sisa OTS', angka(s.sisa_ots)]
-    ].map(([l, v, sub]) => `<div><span>${l}</span><b>${v}</b>${sub ? `<small class="m-kpi-sub">${sub}</small>` : ''}</div>`).join('');
+    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('');
     renderProforma(data.proforma);
     renderNopay(data.nopay || []);
     renderInvoice();
