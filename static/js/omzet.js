@@ -401,34 +401,20 @@ function bekukanKolom(tbl) {
 
 async function unduhExcel() {
   const q = $('cari-omzet').value.trim().toLowerCase();
-  const rows = barisBaru(q);
-  const n = jumlahKolomOmzet(rows);
   const angkaX = v => (ada(v) && v !== '' ? Number(v) : '');
-  const kolom = [
-    ['No SO', r => r.so_no], ['Customer', r => r.customer], ['Kode Project', r => r.project_code],
-    ['Nama Project', r => r.project_name], ['Kontrak', r => angkaX(r.kontrak)], ['TOP', r => r.top],
-    ['Cash In', r => angkaX(r.cash_in)], ['OTS', r => angkaX(r.ots)]
-  ];
-  for (let i = 0; i < n; i++) {
-    kolom.push([labelOmzet(i), r => (r.omzet[i] ? Number(r.omzet[i].nilai) : '')]);
-    kolom.push([`Bulan ${labelOmzet(i)}`, r => (r.omzet[i] ? bulan(r.omzet[i].bulan) : '')]);
-  }
-  kolom.push([`Omzet Diakui ${labelPeriode()}`, r => nilaiDiakui(r)], ['Sales', r => r.sales], ['Arsitek', r => r.arsitek],
-    ['Kontraktor', r => r.kontraktor], ['PMSM', r => r.pmsm]);
-  const totalBaru = kolom.map((k, i) => (i === 0 ? 'Total' : k[0].startsWith('Omzet Diakui') ? rows.reduce((a, r) => a + nilaiDiakui(r), 0) : ''));
+  const umum = r => [r.so_no, r.customer ?? '', r.project_code ?? '', r.project_name ?? '', angkaX(r.kontrak), r.top ?? '',
+    angkaX(r.cash_in), angkaX(r.ots)];
+  const akhir = r => [r.sales ?? '', r.arsitek ?? '', r.kontraktor ?? '', r.pmsm ?? ''];
+  const baru = barisBaru(q).map(r => ['Omzet Baru', ...umum(r), 'Omzet Diakui', r.omzet[0] ? bulan(r.omzet[0].bulan) : '', nilaiDiakui(r), ...akhir(r)]);
   const ev = state.rows.filter(r => barisCocok(r, q)).flatMap(r =>
     r.omzet.filter(o => o.masuk && Number(o.ke) > 1).map(o => ({ r, o })));
   ev.sort((a, b) => (a.o.bulan < b.o.bulan ? -1 : a.o.bulan > b.o.bulan ? 1 : a.r.so_no.localeCompare(b.r.so_no)));
-  const sheets = [
-    { nama: `Omzet baru ${labelPeriode()}`, kolom: kolom.map(k => k[0]), baris: rows.map(r => kolom.map(k => k[1](r) ?? '')), total: rows.length ? totalBaru : null },
-    {
-      nama: `Perubahan kontrak ${labelPeriode()}`,
-      kolom: ['No SO', 'Customer', 'Kode Project', 'Nama Project', 'Omzet', 'Bulan Perubahan', 'Nilai Perubahan', 'Asal Bulan', 'Kontrak Sekarang', 'Sales'],
-      baris: ev.map(({ r, o }) => [r.so_no, r.customer ?? '', r.project_code ?? '', r.project_name ?? '', labelOmzet(Number(o.ke) - 1), bulan(o.bulan),
-        Number(o.nilai), r.omzet[0] ? bulan(r.omzet[0].bulan) : '', angkaX(r.kontrak), r.sales ?? '']),
-      total: ev.length ? ['Total', '', '', '', '', '', ev.reduce((a, x) => a + Number(x.o.nilai), 0), '', '', ''] : null
-    }
-  ];
+  const ubah = ev.map(({ r, o }) => ['Perubahan Omzet', ...umum(r), labelOmzet(Number(o.ke) - 1), bulan(o.bulan), Number(o.nilai), ...akhir(r)]);
+  const baris = [...baru, ...ubah];
+  const kolom = ['Status', 'No SO', 'Customer', 'Kode Project', 'Nama Project', 'Kontrak', 'TOP', 'Cash In', 'OTS', 'Omzet', 'Bulan',
+    'Nilai Omzet', 'Sales', 'Arsitek', 'Kontraktor', 'PMSM'];
+  const total = kolom.map((k, i) => (i === 0 ? 'Total' : k === 'Nilai Omzet' ? baris.reduce((a, x) => a + Number(x[11] || 0), 0) : ''));
+  const sheets = [{ nama: `Omzet ${labelPeriode()}`, kolom, baris, total: baris.length ? total : null }];
   const b = $('unduh-xlsx');
   b.disabled = true;
   try {
