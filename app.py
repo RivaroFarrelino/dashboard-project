@@ -2305,16 +2305,15 @@ def api_komisi_export():
     if penerima:
         so_sales = [[r["so_no"], r["project_code"], r["project_name"], r["customer"], "Tim" if r["jenis"] == "TIM" else "Sales",
                      r["sales"], r["kontrak"], pct(r["pct"]), r["nilai"],
-                     r["lunas_date"].isoformat() if r["lunas_date"] else "",
-                     "Sudah" if int(r["dibayar"] or 0) else "Belum"]
+                     r["lunas_date"].isoformat() if r["lunas_date"] else ""]
                     for r in rows]
         for a in adj_rows:
             tanda = -1 if a["dari"] == penerima else 1
             so_sales.append(["", "", f"Adjustment {'ke ' + a['ke'] if tanda < 0 else 'dari ' + a['dari']}", a["catatan"] or "",
-                             "Adjustment", "", "", "", tanda * float(a["nilai"]), a["pada"], ""])
+                             "Adjustment", "", "", "", tanda * float(a["nilai"]), a["pada"]])
         return _kirim_xlsx([
             {"nama": f"{penerima[:20]} {label}", "kolom": ["SO", "Kode Project", "Nama Project", "Customer", "Jenis", "Sales",
-                                                         "Kontrak", "%", "Komisi", "Tgl Lunas", "Status"],
+                                                         "Kontrak", "%", "Komisi", "Tgl Lunas"],
              "baris": so_sales, "total": ["Total", len(rows)] + [""] * 6 + [sum(float(b[8] or 0) for b in so_sales)]},
             {"nama": f"Ringkasan {label}", "kolom": ["Penerima", "SO", "Komisi Sales", "Komisi Tim", "Adjustment", "Total",
                                                     "Sudah Dibayar", "Belum Dibayar"],
