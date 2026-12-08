@@ -1093,4 +1093,3 @@ button.km-status.sudah:hover::before { background: var(--red); }
 .adj-form #adj-simpan { height: 38px; }
 .card-head .km-kanan .btn { height: 36px; }
 @media (max-width: 720px) { .adj-form { grid-template-columns: 1fr; } .adj-form .adj-catatan { grid-column: auto; } }
-.m-kpi-sub { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
