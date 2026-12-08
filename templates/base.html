@@ -46,9 +46,11 @@
         <a href="/omzet" class="nav-item {% if active == 'omzet' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Omzet</span>
         </a>
+        {% if not user or user.peran != 'SALES' %}
         <a href="/komisi" class="nav-item {% if active == 'komisi' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Komisi</span>
         </a>
+        {% endif %}
         {% if user and user.peran == 'ADMIN' %}
         <a href="/data-sales" class="nav-item {% if active == 'data_sales' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg><span>Data Sales</span>
