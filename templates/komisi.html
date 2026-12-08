@@ -54,9 +54,14 @@
   <div class="card">
     <div class="card-head">
       <h3 id="p-judul">Payment</h3>
-      <button type="button" class="btn" id="p-ubah-sales">
-        <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>Perubahan Sales
-      </button>
+      <div class="km-kanan">
+        <button type="button" class="btn" id="p-adjust">
+          <svg viewBox="0 0 24 24"><path d="M4 7h11M4 17h7M15 4l3 3-3 3M11 14l3 3-3 3M18 7h2M14 17h6"/></svg>Adjustment komisi
+        </button>
+        <button type="button" class="btn" id="p-ubah-sales">
+          <svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>Perubahan Sales
+        </button>
+      </div>
     </div>
     <div id="p-cek"></div>
     <div class="table-wrap"><table class="tbl km-pay" id="tbl-payment"></table></div>
@@ -136,6 +141,19 @@
   </div>
 </div>
 
+<div class="modal" id="m-adj" hidden>
+  <div class="modal-box modal-adj" role="dialog" aria-modal="true" aria-labelledby="m-adj-judul">
+    <div class="modal-head">
+      <div>
+        <h3 id="m-adj-judul">Adjustment komisi</h3>
+        <div class="muted small" id="m-adj-sub"></div>
+      </div>
+      <button class="btn-icon" data-tutup aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="modal-body" id="m-adj-isi"></div>
+  </div>
+</div>
+
 <div class="aksi-bar" id="p-aksi" hidden>
   <div class="aksi-info"><b id="p-pilih-info"></b><span id="p-pilih-nilai"></span></div>
   <button type="button" class="aksi-kosong" id="p-pilih-batal">Batal pilih</button>
@@ -152,6 +170,5 @@
 <div class="toast" id="toast" hidden><span id="toast-teks"></span></div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/omzet_sales.js', v=aset_v) }}"></script>
 <script src="{{ url_for('static', filename='js/komisi.js', v=aset_v) }}"></script>
 {% endblock %}
