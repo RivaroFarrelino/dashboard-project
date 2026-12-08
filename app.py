@@ -172,7 +172,7 @@ UKURAN_DAFTAR = 50
 URUT_DAFTAR = {
     "kode": "kode", "nama": "nama", "customer": "customer", "sales": "sales", "jml_so": "jml_so",
     "kontrak": "kontrak", "pct_paid": "pct_paid", "pct_fg": "pct_fg", "pct_ship": "pct_ship",
-    "sisa_ots": "sisa_ots", "so_terakhir": "so_terakhir",
+    "sisa_ots": "sisa_ots", "so_terakhir": "so_terakhir", "status": "status",
 }
 TGL_SO = "COALESCE(h.order_date, h.posting_date)"
 SQL_DAFTAR = (
@@ -183,7 +183,9 @@ SQL_DAFTAR = (
     "IF(SUM(COALESCE(c.qty_fg, 0)) > 0, SUM(COALESCE(c.qty_fg_finish, 0)) / SUM(c.qty_fg) * 100, NULL) AS pct_fg, "
     "IF(SUM(COALESCE(c.qty_item, 0)) > 0, SUM(COALESCE(c.qty_ship, 0)) / SUM(c.qty_item) * 100, NULL) AS pct_ship, "
     "SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) AS sisa_ots, "
-    "MAX(" + TGL_SO + ") AS so_terakhir "
+    "MAX(" + TGL_SO + ") AS so_terakhir, "
+    "CASE WHEN SUM(COALESCE(c.paid, 0)) <= 0 THEN 0 "
+    "WHEN SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 THEN 2 ELSE 1 END AS status "
     "FROM bc_sales_header h "
     "LEFT JOIN app_calc_so c ON c.so_no = h.no "
     "LEFT JOIN (SELECT so_no, SUM(nilai_bersih) AS inv FROM app_psi_link "
@@ -2203,32 +2205,50 @@ def api_komisi_export():
         return jsonify(pesan="Pilih bulan terlebih dahulu."), 400
     _segarkan_komisi()
     label = _periode_label(periode)
-    rows = db.query(SQL_KOMISI + "WHERE k.brand = %s AND k.periode = %s ORDER BY k.lunas_date, k.so_no, k.jenis",
-                    (merk(), periode))
+    penerima = request.args.get("penerima", "").strip()[:30]
+    rows = db.query(SQL_KOMISI + "WHERE k.brand = %s AND k.periode = %s" + (" AND k.penerima = %s" if penerima else "")
+                    + " ORDER BY k.lunas_date, k.so_no, k.jenis",
+                    (merk(), periode, penerima) if penerima else (merk(), periode))
+    adj_rows = db.query(
+        "SELECT dari, ke, nilai, catatan, dibuat_oleh, DATE_FORMAT(dibuat_pada, '%%Y-%%m-%%d') AS pada FROM app_komisi_adjust "
+        "WHERE brand = %s AND periode = %s" + (" AND (dari = %s OR ke = %s)" if penerima else "") + " ORDER BY id",
+        (merk(), periode, penerima, penerima) if penerima else (merk(), periode))
     pct = lambda v: f"{float(v) * 100:g}%" if v is not None else ""
     detail = [[r["so_no"], r["project_code"], r["project_name"], r["customer"], "Tim" if r["jenis"] == "TIM" else "Sales",
                r["penerima"], r["sales"], r["sales_omzet"], r["kontrak"], r["dpp"], r["grup"], pct(r["pct"]), r["nilai"],
                r["bulan_omzet"], r["lunas_date"].isoformat() if r["lunas_date"] else "",
                "Sudah" if int(r["dibayar"] or 0) else "Belum", r["approval_no"] or "", r["dibayar_oleh"] or "", r["dibayar_pada"] or ""]
               for r in rows]
+    for a in adj_rows:
+        for p_, tanda in ((a["dari"], -1), (a["ke"], 1)):
+            if penerima and p_ != penerima:
+                continue
+            detail.append(["", "", f"Adjustment {'ke ' + a['ke'] if tanda < 0 else 'dari ' + a['dari']}", a["catatan"] or "",
+                           "Adjustment", p_, "", "", "", "", "", "", tanda * float(a["nilai"]), "", a["pada"], "", "", a["dibuat_oleh"], ""])
     per = {}
+    for a in adj_rows:
+        for p_, tanda in ((a["dari"], -1), (a["ke"], 1)):
+            if not penerima or p_ == penerima:
+                per.setdefault(p_, {"so": set(), "sales": 0, "tim": 0, "dibayar": 0, "adj": 0})["adj"] += tanda * float(a["nilai"])
     for r in rows:
-        x = per.setdefault(r["penerima"] or "", {"so": set(), "sales": 0, "tim": 0, "dibayar": 0})
+        x = per.setdefault(r["penerima"] or "", {"so": set(), "sales": 0, "tim": 0, "dibayar": 0, "adj": 0})
         x["so"].add(r["so_no"])
         x["tim" if r["jenis"] == "TIM" else "sales"] += float(r["nilai"] or 0)
         if int(r["dibayar"] or 0):
             x["dibayar"] += float(r["nilai"] or 0)
-    payment = sorted(([p, len(x["so"]), x["sales"], x["tim"], x["sales"] + x["tim"], x["dibayar"], x["sales"] + x["tim"] - x["dibayar"]]
-                      for p, x in per.items()), key=lambda b: -b[4])
+    payment = sorted(([p, len(x["so"]), x["sales"], x["tim"], x["adj"], x["sales"] + x["tim"] + x["adj"], x["dibayar"],
+                       x["sales"] + x["tim"] + x["adj"] - x["dibayar"]]
+                      for p, x in per.items()), key=lambda b: -b[5])
     jml = lambda i: sum(b[i] for b in payment)
     return _kirim_xlsx([
-        {"nama": f"Payment {label}", "kolom": ["Penerima", "SO", "Komisi Sales", "Komisi Tim", "Total", "Sudah Dibayar", "Belum Dibayar"],
-         "baris": payment, "total": ["Total", "", jml(2), jml(3), jml(4), jml(5), jml(6)]},
+        {"nama": f"Payment {label}", "kolom": ["Penerima", "SO", "Komisi Sales", "Komisi Tim", "Adjustment", "Total", "Sudah Dibayar",
+                                                "Belum Dibayar"],
+         "baris": payment, "total": ["Total", "", jml(2), jml(3), jml(4), jml(5), jml(6), jml(7)]},
         {"nama": f"Detail {label}", "kolom": ["SO", "Kode Project", "Nama Project", "Customer", "Jenis", "Penerima", "Sales", "Sales Omzet",
                                                "Kontrak", "DPP", "Grup", "%", "Komisi", "Bulan Omzet", "Tgl Lunas", "Status",
                                                "Approval No", "Dibayar Oleh", "Dibayar Pada"],
          "baris": detail, "total": ["Total"] + [""] * 11 + [sum(float(b[12] or 0) for b in detail)]},
-    ], f"komisi-{merk().lower()}-{periode}")
+    ], f"komisi-{merk().lower()}-{periode}" + (f"-{penerima.lower()}" if penerima else ""))
 
 
 def _periode_label(periode):
@@ -2334,8 +2354,19 @@ def api_komisi_payment():
             (merk(), dari, sampai, merk(), dari, sampai),
         ):
             ubah[r["s"]] = int(r["n"])
+    adj = _adjust_periode(periode)
+    ada = {r["penerima"] for r in rows}
+    for p_ in adj:
+        if p_ not in ada:
+            rows.append({"penerima": p_, "n_so": 0, "individu": 0, "tim": 0, "total": 0, "n_dibayar": 0, "n_baris": 0,
+                         "nilai_dibayar": 0, "n_ganti": 0})
     for r in rows:
         r["n_perubahan"] = ubah.get(r["penerima"], 0)
+        a = adj.get(r["penerima"], {})
+        r["adjust"] = a.get("net", 0)
+        r["adjust_belum"] = a.get("belum", 0)
+        r["total_akhir"] = float(r["total"] or 0) + r["adjust"]
+    rows.sort(key=lambda r: -r["total_akhir"])
     kirim = db.query(
         "SELECT b.kode, b.approval_no, b.status, b.total, b.pot_pph, b.jml_penerima, b.dibuat_oleh, "
         "DATE_FORMAT(b.dibuat_pada, '%%Y-%%m-%%d %%H:%%i') AS pada, "
@@ -2486,6 +2517,11 @@ def api_komisi_batal_bayar():
                 "UPDATE app_komisi_bayar SET status = 'BATAL', pesan = %s, selesai_pada = NOW() "
                 "WHERE id = %s AND NOT EXISTS (SELECT 1 FROM app_komisi WHERE bayar_id = %s)",
                 (f"Semua SO dibatalkan oleh {oleh}", b, b)))
+            for kolom_b in ("bayar_dari_id", "bayar_ke_id"):
+                perintah.append((
+                    f"UPDATE app_komisi_adjust SET {kolom_b} = NULL WHERE {kolom_b} = %s "
+                    "AND EXISTS (SELECT 1 FROM app_komisi_bayar WHERE id = %s AND status = 'BATAL')",
+                    (b, b)))
         db.transaksi(perintah)
     finally:
         db.query("SELECT RELEASE_LOCK(%s)", (kunci,))
@@ -2493,10 +2529,100 @@ def api_komisi_batal_bayar():
     return jsonify(ok=True, jumlah=len({r["so_no"] for r in rows}))
 
 
+def _adjust_periode(periode):
+    hasil = {}
+    for a in db.query(
+        "SELECT dari, ke, nilai, bayar_dari_id, bayar_ke_id FROM app_komisi_adjust WHERE brand = %s AND periode = %s",
+        (merk(), periode),
+    ):
+        n = float(a["nilai"] or 0)
+        for p_, tanda, lunas in ((a["dari"], -1, a["bayar_dari_id"]), (a["ke"], 1, a["bayar_ke_id"])):
+            x = hasil.setdefault(p_, {"net": 0.0, "belum": 0.0})
+            x["net"] += tanda * n
+            if not lunas:
+                x["belum"] += tanda * n
+    return hasil
+
+
+@app.get("/api/komisi/adjust")
+def api_komisi_adjust():
+    periode = request.args.get("periode", "")
+    if not POLA_PERIODE.match(periode):
+        return jsonify(pesan="Pilih bulan terlebih dahulu."), 400
+    rows = db.query(
+        "SELECT id, dari, ke, nilai, catatan, dibuat_oleh, DATE_FORMAT(dibuat_pada, '%%Y-%%m-%%d %%H:%%i') AS pada, "
+        "(bayar_dari_id IS NOT NULL OR bayar_ke_id IS NOT NULL) AS terkunci "
+        "FROM app_komisi_adjust WHERE brand = %s AND periode = %s ORDER BY id DESC",
+        (merk(), periode),
+    )
+    penerima = [r["penerima"] for r in db.query(
+        "SELECT DISTINCT penerima FROM app_komisi WHERE brand = %s AND periode = %s AND penerima IS NOT NULL ORDER BY penerima",
+        (merk(), periode))]
+    sales = [r["s"] for r in db.query(
+        "SELECT DISTINCT sales_dim5 AS s FROM bc_sales_header WHERE brand = %s AND sales_dim5 IS NOT NULL AND sales_dim5 <> '' "
+        "ORDER BY sales_dim5", (merk(),))]
+    return jsonify(rows=rows, penerima=penerima, sales=sales)
+
+
+@app.post("/api/komisi/adjust")
+def api_komisi_adjust_simpan():
+    data = request.get_json(silent=True) or {}
+    periode = str(data.get("periode", ""))
+    dari = str(data.get("dari") or "").strip()[:30]
+    ke = str(data.get("ke") or "").strip()[:30]
+    catatan = str(data.get("catatan") or "").strip()[:200]
+    if not POLA_PERIODE.match(periode) or not dari or not ke:
+        return jsonify(pesan="Pilih sales asal dan tujuan."), 400
+    if dari == ke:
+        return jsonify(pesan="Sales asal dan tujuan harus berbeda."), 400
+    try:
+        nilai = Decimal(str(data.get("nilai")))
+    except (ArithmeticError, ValueError):
+        return jsonify(pesan="Nilai tidak valid."), 400
+    if not nilai.is_finite() or nilai <= 0 or nilai != nilai.to_integral_value() or nilai >= Decimal("1e12"):
+        return jsonify(pesan="Nilai harus angka bulat lebih dari 0."), 400
+    punya = db.query_one(
+        "SELECT SUM(nilai) AS n FROM app_komisi WHERE brand = %s AND periode = %s AND penerima = %s", (merk(), periode, dari))
+    if not punya or punya["n"] is None:
+        return jsonify(pesan=f"{dari} tidak punya komisi di bulan ini."), 400
+    sisa = float(punya["n"]) + _adjust_periode(periode).get(dari, {}).get("net", 0)
+    if float(nilai) > sisa:
+        return jsonify(pesan=f"Nilai melebihi komisi {dari} ({sisa:,.0f}).".replace(",", ".")), 400
+    ada_ke = db.query_one(
+        "SELECT 1 AS ada FROM bc_sales_header WHERE brand = %s AND sales_dim5 = %s LIMIT 1", (merk(), ke)
+    ) or db.query_one("SELECT 1 AS ada FROM app_komisi WHERE brand = %s AND penerima = %s LIMIT 1", (merk(), ke))
+    if not ada_ke:
+        return jsonify(pesan="Sales tujuan tidak dikenal."), 400
+    db.query(
+        "INSERT INTO app_komisi_adjust (brand, periode, dari, ke, nilai, catatan, dibuat_oleh) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (merk(), periode, dari, ke, int(nilai), catatan or None, g.user["username"]),
+    )
+    log.info("Adjustment komisi %s %s: %s -> %s %s oleh %s", merk(), periode, dari, ke, int(nilai), g.user["username"])
+    return jsonify(ok=True)
+
+
+@app.post("/api/komisi/adjust/hapus")
+def api_komisi_adjust_hapus():
+    data = request.get_json(silent=True) or {}
+    try:
+        aid = int(data.get("id"))
+    except (TypeError, ValueError):
+        return jsonify(pesan="Data tidak valid."), 400
+    a = db.query_one(
+        "SELECT id, dari, ke, nilai, bayar_dari_id, bayar_ke_id FROM app_komisi_adjust WHERE id = %s AND brand = %s", (aid, merk()))
+    if not a:
+        return jsonify(pesan="Adjustment tidak ditemukan."), 404
+    if a["bayar_dari_id"] or a["bayar_ke_id"]:
+        return jsonify(pesan="Adjustment sudah ikut dibayar, tidak bisa dihapus."), 409
+    db.query("DELETE FROM app_komisi_adjust WHERE id = %s AND bayar_dari_id IS NULL AND bayar_ke_id IS NULL", (aid,))
+    log.info("Adjustment komisi %s dihapus (%s -> %s %s) oleh %s", aid, a["dari"], a["ke"], a["nilai"], g.user["username"])
+    return jsonify(ok=True)
+
+
 DINGTALK_BRAND = {"AST": {"divisi": "Astral", "proyek": "Astral Finish Good"}}
 DINGTALK_JENIS = "Jaspen"
 DINGTALK_MAKS_BARIS = 100
-POLA_KUNCI_DT = re.compile(r"^(INDIVIDU|TIM)\|[^|]{1,30}\|[^|]{0,30}$")
+POLA_KUNCI_DT = re.compile(r"^(INDIVIDU|TIM|ADJ)\|[^|]{1,30}\|[^|]{0,30}$")
 POLA_TOKEN_DT = re.compile(r"^[A-Za-z0-9-]{8,40}$")
 
 
@@ -2540,6 +2666,21 @@ def _draf_dingtalk(periode, penerima):
             "kunci": f"{r['jenis']}|{r['penerima']}|{r['sales']}", "proyek": proyek, "penerima": nama,
             "nilai": int(r["nilai"] or 0), "ket": ket, "n_so": int(r["n_so"]),
         })
+    adj = _adjust_periode(periode)
+    for p_ in penerima:
+        d = round(adj.get(p_, {}).get("belum", 0))
+        if not d:
+            continue
+        idx = [i for i, b in enumerate(baris) if b["kunci"].split("|")[1] == p_]
+        pilih = next((i for i in idx if baris[i]["kunci"].startswith("INDIVIDU|")), idx[-1] if idx else None)
+        if pilih is not None:
+            baris[pilih]["nilai"] += d
+            baris[pilih]["adj"] = d
+            baris[pilih]["kunci_adj"] = p_
+        else:
+            posisi = max([i for i, b in enumerate(baris) if urut.get(b["kunci"].split("|")[1], 0) <= urut.get(p_, 0)], default=-1) + 1
+            baris.insert(posisi, {"kunci": f"ADJ|{p_}|", "proyek": f"{cfg['proyek']} Adjustment Komisi",
+                                  "penerima": _nama_dt(p_, panggil), "nilai": d, "ket": ket, "n_so": 0, "adj": d})
     return {"jenis": DINGTALK_JENIS, "divisi": cfg["divisi"], "periode_teks": teks_periode, "proyek": cfg["proyek"], "ket": ket,
             "baris": baris}
 
@@ -2646,6 +2787,10 @@ def _lepas_bayar(kode, oleh, status, pesan):
         ("UPDATE app_komisi k JOIN app_komisi_bayar b ON b.id = k.bayar_id "
          "SET k.terkunci = 0, k.dibayar_oleh = NULL, k.dibayar_pada = NULL, k.bayar_id = NULL WHERE b.kode = %s",
          (kode,)),
+        ("UPDATE app_komisi_adjust a JOIN app_komisi_bayar b ON b.id = a.bayar_dari_id SET a.bayar_dari_id = NULL WHERE b.kode = %s",
+         (kode,)),
+        ("UPDATE app_komisi_adjust a JOIN app_komisi_bayar b ON b.id = a.bayar_ke_id SET a.bayar_ke_id = NULL WHERE b.kode = %s",
+         (kode,)),
         ("UPDATE app_komisi_bayar SET status = %s, pesan = %s, selesai_pada = NOW() WHERE kode = %s",
          (status, (pesan or "")[:300], kode)),
     ])
@@ -2677,8 +2822,9 @@ def api_komisi_dingtalk():
     pot_pph = int(pot_pph)
     cfg = DINGTALK_BRAND[merk()]
     oleh = g.user["username"]
-    kunci = [b["kunci"] for b in baris if b["kunci"]]
-    if len(set(kunci)) != len(kunci):
+    kunci_semua = [b["kunci"] for b in baris if b["kunci"]]
+    kunci = [k for k in kunci_semua if not k.startswith("ADJ|")]
+    if len(set(kunci_semua)) != len(kunci_semua):
         return jsonify(pesan="Ada baris komisi yang dobel."), 400
     total = sum(b["nilai"] for b in baris)
     if pot_pph > total:
@@ -2701,7 +2847,8 @@ def api_komisi_dingtalk():
             if any(k not in grup for k in kunci):
                 return jsonify(pesan="Sebagian komisi sudah dibayar atau berubah. Buka ulang."), 409
         n_komisi = sum(int(grup[k]["n"]) for k in kunci)
-        jml_penerima = len({k.split("|", 2)[1] for k in kunci}) or len({b["penerima"] for b in baris})
+        pen_adj = sorted({k.split("|", 2)[1] for k in kunci_semua})
+        jml_penerima = len(pen_adj) or len({b["penerima"] for b in baris})
         urutan = int((db.query_one(
             "SELECT COUNT(*) AS n FROM app_komisi_bayar WHERE brand = %s AND periode = %s", (merk(), periode)) or {}).get("n") or 0) + 1
         kode = f"KOMISI-{merk()}-{periode}-{urutan:03d}"
@@ -2719,6 +2866,14 @@ def api_komisi_dingtalk():
                 "WHERE brand = %s AND periode = %s AND terkunci = 0 AND jenis = %s AND penerima = %s AND COALESCE(sales, '') = %s",
                 (oleh, kode, merk(), periode, jenis, penerima, sales),
             ))
+        if pen_adj:
+            isi_pen = ", ".join(["%s"] * len(pen_adj))
+            for kolom_p, kolom_b in (("dari", "bayar_dari_id"), ("ke", "bayar_ke_id")):
+                perintah.append((
+                    f"UPDATE app_komisi_adjust SET {kolom_b} = (SELECT id FROM app_komisi_bayar WHERE kode = %s) "
+                    f"WHERE brand = %s AND periode = %s AND {kolom_b} IS NULL AND {kolom_p} IN (" + isi_pen + ")",
+                    [kode, merk(), periode] + pen_adj,
+                ))
         if kunci:
             perintah.append((
                 "INSERT INTO app_komisi_status (so_no, jenis, penerima, dibayar, updated_by) "
@@ -2730,7 +2885,7 @@ def api_komisi_dingtalk():
     finally:
         db.query("SELECT RELEASE_LOCK(%s)", (kunci_lock,))
     manager = {r["m"] for r in db.query("SELECT DISTINCT manager_dim5 AS m FROM komisi_tim_anggota")}
-    ada_manager = any(k.split("|", 2)[1] in manager for k in kunci)
+    ada_manager = any(k.split("|", 2)[1] in manager for k in kunci_semua)
     log.info("Komisi DingTalk %s dibuat: %s baris form, %s komisi, total %s, oleh %s", kode, len(baris), n_komisi, total, oleh)
     hasil, balas = _kirim_dingtalk({
         "kode": kode, "brand": merk(), "jenis": DINGTALK_JENIS, "divisi": cfg["divisi"], "periode": teks_periode,
