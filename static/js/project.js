@@ -191,8 +191,10 @@ const PILIHAN = {
 };
 const JUDUL_PILIHAN = { bayar: 'Bayar', produksi: 'Produksi', kirim: 'Kirim' };
 const SALES_AWAL = 8;
+const STATUS_PROJECT = ['Belum', 'Progress', 'Done'];
+const statusProject = v => `<span class="st-proj st-${Number(v)}">${STATUS_PROJECT[Number(v)] || '–'}</span>`;
 const KOLOM_DAFTAR = [
-  ['kode', 'Kode Project'], ['nama', 'Nama Project'], ['customer', 'Customer'], ['sales', 'Sales'],
+  ['kode', 'Kode Project'], ['nama', 'Nama Project'], ['customer', 'Customer'], ['sales', 'Sales'], ['status', 'Status'],
   ['jml_so', 'SO', 'num'], ['kontrak', 'Kontrak', 'num'], ['pct_paid', 'Paid', 'num'],
   ['pct_fg', 'FG Finish', 'num'], ['pct_ship', 'Shipment', 'num'], ['sisa_ots', 'Sisa OTS', 'num'],
   ['so_terakhir', 'SO Terakhir', 'num']
@@ -324,6 +326,7 @@ function renderDaftar(rows) {
       <td class="wrap">${teks(r.nama)}</td>
       <td class="wrap">${teks(r.customer)}</td>
       <td class="wrap sales">${teks(r.sales)}</td>
+      <td>${statusProject(r.status)}</td>
       <td class="num">${r.jml_so}</td>
       <td class="num">${angka(r.kontrak)}</td>
       <td class="num">${selPersen(r.pct_paid)}</td>
