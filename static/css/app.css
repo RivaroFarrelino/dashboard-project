@@ -1070,3 +1070,26 @@ button.km-status.sudah:hover::before { background: var(--red); }
 .km-kanan { display: flex; align-items: center; gap: 10px; }
 .km-kanan .btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; }
 .km-kanan .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.st-proj { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.st-proj::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.st-proj.st-0 { color: var(--muted); }
+.st-proj.st-1 { color: var(--amber, #b7791f); }
+.st-proj.st-2 { color: var(--green); }
+.peran-sales .cek, .peran-sales .cek-area, .peran-sales #s-aksi, .peran-sales #p-aksi, .peran-sales #p-cek,
+.peran-sales #om-closing, .peran-sales #m-sales-foot, .peran-sales #p-adjust, .peran-sales [data-konfirmasi],
+.peran-sales [data-koreksi], .peran-sales [data-hapus-bayar], .peran-sales #kb-tambah, .peran-sales .bm-batal { display: none !important; }
+.peran-sales .km-status { pointer-events: none; }
+.km-plus { color: var(--green); font-weight: 600; }
+.km-minus { color: var(--red); font-weight: 600; }
+.km-os { cursor: pointer; }
+.km-os:hover .os-top b:first-child { color: var(--accent); }
+.os-isi.os-penuh { background: var(--green); }
+.km-unduh-sales { margin-left: auto; }
+.km-unduh-sales .btn-sm { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.km-unduh-sales .btn-sm svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+.modal-box.modal-adj { width: min(860px, 100%); }
+.adj-form { display: grid; grid-template-columns: 1fr 1fr 150px; gap: 12px; align-items: end; margin-bottom: 16px; }
+.adj-form .adj-catatan { grid-column: 1 / 3; }
+.adj-form #adj-simpan { height: 38px; }
+.card-head .km-kanan .btn { height: 36px; }
+@media (max-width: 720px) { .adj-form { grid-template-columns: 1fr; } .adj-form .adj-catatan { grid-column: auto; } }
