@@ -741,6 +741,7 @@ def page_penagihan():
 @app.get("/api/penagihan")
 def api_penagihan():
     mulai = time.monotonic()
+    _rapikan_pi_aman()
     frm, where, params = _filter_penagihan(request.args)
     status = request.args.get("status", "belum")
     if status not in FILTER_STATUS:
@@ -1087,6 +1088,59 @@ def _dpp(nilai):
     return float(math.floor(float(nilai or 0) / (1 + PPN) + 0.5))
 
 
+_RAPI_PI = {}
+
+
+def _rapikan_pi_hapus():
+    brand = merk()
+    sekarang = time.monotonic()
+    if sekarang - _RAPI_PI.get(brand, -999) < 60:
+        return
+    _RAPI_PI[brand] = sekarang
+    hapus = db.query(
+        "SELECT p.id, p.so_no, p.pi_no, SUBSTRING_INDEX(p.batch, '|', 1) AS batch FROM app_proforma p "
+        "JOIN bc_sales_header s ON s.no = p.so_no "
+        "LEFT JOIN bc_proforma_header b ON b.no = p.pi_no "
+        "WHERE p.status = 'DIBUAT' AND p.pi_no IS NOT NULL AND s.brand = %s AND (b.missing_in_bc_since IS NOT NULL OR "
+        "(b.no IS NULL AND p.created_at < (SELECT MAX(g.started_at) - INTERVAL 5 MINUTE FROM app_sync_log g "
+        "WHERE g.entity = 'pi_header' AND g.brand = s.brand AND g.status = 'OK')))",
+        (brand,),
+    )
+    for p in hapus:
+        baris = db.query(
+            "SELECT t.so_no, t.line_no, t.item_no, t.qty_tagih, t.nilai_tagih FROM app_fg_tagih t "
+            "JOIN app_fg_tagih_log l ON l.so_no = t.so_no AND l.line_no = t.line_no AND l.batch = %s AND l.action = 'TICK' "
+            "WHERE t.so_no = %s AND t.is_ticked = 1 AND NOT EXISTS (SELECT 1 FROM app_fg_tagih_log x "
+            "WHERE x.so_no = t.so_no AND x.line_no = t.line_no AND x.id > l.id)",
+            (p["batch"], p["so_no"]),
+        )
+        perintah = [
+            ("UPDATE app_proforma SET status = 'GAGAL', pesan = 'Dihapus di BC' WHERE id = %s AND status = 'DIBUAT'", (p["id"],)),
+            ("INSERT INTO app_proforma_log (proforma_id, aksi, isi, oleh) VALUES (%s, 'HAPUS_BC', %s, 'sistem')",
+             (p["id"], json.dumps({"pi_no": p["pi_no"], "item_dibuka": len(baris)}))),
+        ]
+        for b in baris:
+            perintah.append((
+                "UPDATE app_fg_tagih SET is_ticked = 0, qty_tagih = 0, nilai_tagih = NULL, updated_by = 'sistem' "
+                "WHERE so_no = %s AND line_no = %s AND is_ticked = 1",
+                (b["so_no"], b["line_no"]),
+            ))
+            perintah.append((
+                "INSERT INTO app_fg_tagih_log (so_no, line_no, item_no, action, qty, nilai, done_by, batch) "
+                "VALUES (%s, %s, %s, 'UNTICK', %s, %s, 'sistem', %s)",
+                (b["so_no"], b["line_no"], b["item_no"], b["qty_tagih"], b["nilai_tagih"], p["batch"]),
+            ))
+        db.transaksi(perintah)
+        log.info("Proforma %s (%s) dihapus di BC: status dilepas, %s item dibuka lagi", p["pi_no"], p["so_no"], len(baris))
+
+
+def _rapikan_pi_aman():
+    try:
+        _rapikan_pi_hapus()
+    except Exception as e:
+        log.warning("rapikan proforma terhapus gagal: %s", e)
+
+
 def _posisi_kontrak(so_list):
     if not so_list:
         return {}
@@ -1148,6 +1202,7 @@ def _posisi_kontrak(so_list):
 
 @app.post("/api/penagihan/hitung")
 def api_penagihan_hitung():
+    _rapikan_pi_aman()
     kunci = _kunci_item((request.get_json(silent=True) or {}).get("items"))
     if not kunci:
         return jsonify(pesan="Tidak ada item yang dipilih."), 400
@@ -1188,6 +1243,7 @@ def api_penagihan_hitung():
 
 @app.post("/api/penagihan/tandai")
 def api_penagihan_tandai():
+    _rapikan_pi_aman()
     data = request.get_json(silent=True) or {}
     items = data.get("items") or []
     tagih = bool(data.get("tagih"))
@@ -1345,6 +1401,7 @@ SQL_PROFORMA = (
 
 @app.get("/api/proforma")
 def api_proforma():
+    _rapikan_pi_aman()
     a = request.args
     where, params = "WHERE p.status = 'DIBUAT' AND p.pi_no IS NOT NULL AND s.brand = %s ", [merk()]
     q = a.get("q", "").strip()[:100]
@@ -2245,6 +2302,24 @@ def api_komisi_export():
                        x["sales"] + x["tim"] + x["adj"] - x["dibayar"]]
                       for p, x in per.items()), key=lambda b: -b[5])
     jml = lambda i: sum(b[i] for b in payment)
+    if penerima:
+        so_sales = [[r["so_no"], r["project_code"], r["project_name"], r["customer"], "Tim" if r["jenis"] == "TIM" else "Sales",
+                     r["sales"], r["kontrak"], pct(r["pct"]), r["nilai"],
+                     r["lunas_date"].isoformat() if r["lunas_date"] else "",
+                     "Sudah" if int(r["dibayar"] or 0) else "Belum"]
+                    for r in rows]
+        for a in adj_rows:
+            tanda = -1 if a["dari"] == penerima else 1
+            so_sales.append(["", "", f"Adjustment {'ke ' + a['ke'] if tanda < 0 else 'dari ' + a['dari']}", a["catatan"] or "",
+                             "Adjustment", "", "", "", tanda * float(a["nilai"]), a["pada"], ""])
+        return _kirim_xlsx([
+            {"nama": f"{penerima[:20]} {label}", "kolom": ["SO", "Kode Project", "Nama Project", "Customer", "Jenis", "Sales",
+                                                         "Kontrak", "%", "Komisi", "Tgl Lunas", "Status"],
+             "baris": so_sales, "total": ["Total", len(rows)] + [""] * 6 + [sum(float(b[8] or 0) for b in so_sales)]},
+            {"nama": f"Ringkasan {label}", "kolom": ["Penerima", "SO", "Komisi Sales", "Komisi Tim", "Adjustment", "Total",
+                                                    "Sudah Dibayar", "Belum Dibayar"],
+             "baris": payment, "total": None},
+        ], f"komisi-{merk().lower()}-{periode}-{penerima.lower()}")
     return _kirim_xlsx([
         {"nama": f"Payment {label}", "kolom": ["Penerima", "SO", "Komisi Sales", "Komisi Tim", "Adjustment", "Total", "Sudah Dibayar",
                                                 "Belum Dibayar"],
