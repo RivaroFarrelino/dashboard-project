@@ -194,6 +194,11 @@ SQL_DAFTAR = (
     "GROUP BY h.project_code "
 )
 HAVING_STATUS = {
+    "status": {
+        "belum": "SUM(COALESCE(c.paid, 0)) <= 0",
+        "progress": "SUM(COALESCE(c.paid, 0)) > 0 AND NOT (SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0)",
+        "selesai": "SUM(COALESCE(c.paid, 0)) > 0 AND SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0",
+    },
     "bayar": {
         "belum": "SUM(COALESCE(c.paid, 0)) <= 0",
         "dp": "SUM(COALESCE(c.paid, 0)) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) > 0",
