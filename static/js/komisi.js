@@ -208,6 +208,7 @@ function renderPayment() {
   $('k-belum').textContent = ringkas(total - sudah);
   $('k-belum-sub').textContent = `${fmtAngka.format(nBaris - nBayar)} komisi · ${fmtAngka.format(rows.length)} penerima`;
   $('p-judul').textContent = `Payment ${namaBulan(state.bulan)}`;
+  renderKomisiSales();
   renderCek();
   renderKirim();
   if (!rows.length) {
@@ -219,7 +220,7 @@ function renderPayment() {
   $('tbl-payment').innerHTML = `
     <thead><tr>
       <th class="cek"><label class="cek-area"><input type="checkbox" id="p-cek-semua" aria-label="Pilih semua"></label></th>
-      <th>Penerima</th><th class="num">SO</th><th class="num">Komisi Sales</th><th class="num">Komisi Tim</th>
+      <th>Penerima</th><th class="num">SO</th><th class="num">Komisi Sales</th><th class="num">Komisi Tim</th><th class="num">Adjustment</th>
       <th class="num">Total</th><th>Dibayar</th><th></th>
     </tr></thead>
     <tbody>${rows.map(r => {
@@ -231,7 +232,8 @@ function renderPayment() {
         <td class="num">${fmtAngka.format(r.n_so)}</td>
         <td class="num">${nol(r.individu)}</td>
         <td class="num">${nol(r.tim)}</td>
-        <td class="num"><b>${angka(r.total)}</b></td>
+        <td class="num">${Number(r.adjust) ? `<span class="${Number(r.adjust) > 0 ? 'km-plus' : 'km-minus'}">${Number(r.adjust) > 0 ? '+' : ''}${angka(r.adjust)}</span>` : '<span class="muted">–</span>'}</td>
+        <td class="num"><b>${angka(r.total_akhir)}</b></td>
         <td>${barDibayar(r.n_dibayar, r.n_baris)}</td>
         <td>${r.n_perubahan ? `<button type="button" class="badge b-amber km-ubah" data-ubah="${esc(p)}">${r.n_perubahan} perubahan</button>` : ''}</td>
       </tr>`;
@@ -240,7 +242,30 @@ function renderPayment() {
   renderPilihP();
 }
 
-const bisaBayar = r => Number(r.n_dibayar) < Number(r.n_baris) && ada(r.penerima);
+function renderKomisiSales() {
+  const rows = (state.p.data ? state.p.data.rows : []).filter(r => Number(r.total_akhir));
+  const total = rows.reduce((a, r) => a + Number(r.total_akhir), 0);
+  const maks = Math.max(1, ...rows.map(r => Number(r.total_akhir)));
+  const dibayar = rows.filter(r => Number(r.n_baris) && Number(r.n_dibayar) >= Number(r.n_baris)).length;
+  $('os-komisi').innerHTML = `
+    <div class="card os-card">
+      <div class="card-head"><h3>Komisi per sales</h3><span class="muted small">${namaBulan(state.bulan)}</span></div>
+      <div class="os-ringkas"><span>Total <b>${fmtAngka.format(total)}</b></span><span>Lunas dibayar <b>${fmtAngka.format(dibayar)}</b> dari ${fmtAngka.format(rows.length)}</span></div>
+      <div class="os-list">${rows.length ? rows.map(r => {
+        const lunas = Number(r.n_baris) && Number(r.n_dibayar) >= Number(r.n_baris);
+        const sub = [Number(r.individu) ? `Sales ${fmtAngka.format(r.individu)}` : '', Number(r.tim) ? `Tim ${fmtAngka.format(r.tim)}` : '',
+          Number(r.adjust) ? `Adj ${Number(r.adjust) > 0 ? '+' : ''}${fmtAngka.format(r.adjust)}` : ''].filter(Boolean).join(' · ');
+        return `
+        <div class="os-row km-os" data-detail="${esc(r.penerima || '')}">
+          <div class="os-top"><b>${teks(r.penerima)}</b><b>${fmtAngka.format(r.total_akhir)}</b></div>
+          <div class="os-track"><div class="os-isi${lunas ? ' os-penuh' : ''}" style="width:${Math.max(1, Number(r.total_akhir) / maks * 100)}%"></div></div>
+          <div class="os-sub">${sub}${lunas ? ' · <span class="os-ok">Dibayar</span>' : ''}</div>
+        </div>`;
+      }).join('') : '<div class="loading">Belum ada komisi.</div>'}</div>
+    </div>`;
+}
+
+const bisaBayar = r => ada(r.penerima) && (Number(r.n_dibayar) < Number(r.n_baris) || Math.round(Number(r.adjust_belum || 0)) !== 0);
 
 const barDibayar = (n, dari) => {
   const pct = Number(dari) ? Math.round(Number(n) / Number(dari) * 100) : 0;
@@ -298,7 +323,7 @@ function renderPilihP() {
   }
 }
 
-const belumDibayar = r => Number(r.total || 0) - Number(r.nilai_dibayar || 0);
+const belumDibayar = r => Number(r.total || 0) - Number(r.nilai_dibayar || 0) + Number(r.adjust_belum || 0);
 
 const buatToken = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
 const angkaBulat = v => Number(String(v ?? '').replace(/\D/g, '')) || 0;
@@ -331,7 +356,7 @@ function htmlBarisDt(b, i) {
   return `
     <tr data-r="${i}">
       <td class="dt-no">${i + 1}</td>
-      <td><textarea class="dt-in dt-ta" data-f="proyek" rows="1" maxlength="200" aria-label="Proyek baris ${i + 1}">${esc(b.proyek)}</textarea>${b.kunci ? `<div class="dt-so">${fmtAngka.format(b.n_so)} SO</div>` : ''}</td>
+      <td><textarea class="dt-in dt-ta" data-f="proyek" rows="1" maxlength="200" aria-label="Proyek baris ${i + 1}">${esc(b.proyek)}</textarea>${b.kunci ? `<div class="dt-so">${[b.n_so ? `${fmtAngka.format(b.n_so)} SO` : '', b.adj ? `adjustment ${b.adj > 0 ? '+' : ''}${fmtAngka.format(b.adj)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</td>
       <td><input class="dt-in" data-f="penerima" list="dl-penerima" value="${esc(b.penerima)}" maxlength="100" aria-label="Penerima baris ${i + 1}"></td>
       <td class="num"><input class="dt-in dt-nilai${ubah ? ' diubah' : ''}" data-f="nilai" inputmode="numeric" value="${b.nilai ? fmtAngka.format(b.nilai) : ''}" ${ubah ? `title="Awal ${fmtAngka.format(b.asal)}"` : ''} aria-label="Nilai baris ${i + 1}"></td>
       <td><textarea class="dt-in dt-ta" data-f="ket" rows="1" maxlength="200" aria-label="Ket baris ${i + 1}">${esc(b.ket)}</textarea></td>
@@ -490,6 +515,8 @@ function renderDetail() {
       <span>SO <b>${fmtAngka.format(new Set(rows.map(r => r.so_no)).size)}</b></span>
       <span>Total <b>${angka(total)}</b></span>
       <span><button type="button" class="km-link" id="m-lihat-ubah">Perubahan sales</button></span>
+      <span class="km-unduh-sales"><a class="btn-sm" href="/api/komisi/export?${new URLSearchParams({ periode: state.bulan, penerima: state.detail.penerima || '' })}">
+        <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Unduh Excel</a></span>
     </div>
     <div class="table-wrap"><table class="tbl">
       <thead><tr>
@@ -642,6 +669,83 @@ async function batalBayar(tombol) {
   }
 }
 
+async function bukaAdjust() {
+  state.adj = null;
+  $('m-adj-sub').textContent = namaBulan(state.bulan);
+  $('m-adj-isi').innerHTML = '<div class="loading">Memuat…</div>';
+  bukaModal('m-adj');
+  await muatAdjust();
+}
+
+async function muatAdjust(pesan) {
+  try {
+    const d = await ambilJson(`/api/komisi/adjust?${new URLSearchParams({ periode: state.bulan })}`);
+    state.adj = { ...d, form: state.adj ? state.adj.form : { dari: '', ke: '', nilai: '', catatan: '' } };
+    renderAdjust(pesan);
+  } catch (e) {
+    $('m-adj-isi').innerHTML = `<div class="alert">${esc(e.message)}</div>`;
+  }
+}
+
+function renderAdjust(pesan) {
+  const { rows, penerima, sales, form } = state.adj;
+  const totalP = new Map((state.p.data ? state.p.data.rows : []).map(r => [r.penerima, Number(r.total_akhir)]));
+  const opsi = (list, pilih, kosong) => `<option value="">${kosong}</option>${list.map(v => `<option value="${esc(v)}"${v === pilih ? ' selected' : ''}>${esc(v)}${totalP.has(v) ? ` · ${fmtAngka.format(totalP.get(v))}` : ''}</option>`).join('')}`;
+  const tujuan = [...new Set([...penerima, ...sales])].sort();
+  $('m-adj-isi').innerHTML = `
+    ${pesan ? `<div class="alert">${esc(pesan)}</div>` : ''}
+    <div class="adj-form">
+      <label class="dt-f"><span>Dari</span><select class="dt-in" id="adj-dari">${opsi(penerima, form.dari, 'Pilih sales')}</select></label>
+      <label class="dt-f"><span>Ke</span><select class="dt-in" id="adj-ke">${opsi(tujuan, form.ke, 'Pilih sales')}</select></label>
+      <label class="dt-f"><span>Nilai</span><input class="dt-in dt-angka" id="adj-nilai" inputmode="numeric" value="${form.nilai ? fmtAngka.format(form.nilai) : ''}"></label>
+      <label class="dt-f adj-catatan"><span>Catatan</span><input class="dt-in" id="adj-catatan" maxlength="200" value="${esc(form.catatan)}"></label>
+      <button type="button" class="btn-utama btn-utama-auto" id="adj-simpan">Simpan</button>
+    </div>
+    ${rows.length ? `
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Dari</th><th>Ke</th><th class="num">Nilai</th><th>Catatan</th><th>Oleh</th><th></th></tr></thead>
+      <tbody>${rows.map(r => `
+        <tr>
+          <td>${teks(r.dari)}</td><td>${teks(r.ke)}</td><td class="num"><b>${angka(r.nilai)}</b></td>
+          <td class="wrap">${teks(r.catatan)}</td>
+          <td class="muted small">${esc(r.dibuat_oleh)} · ${tanggal(r.pada)}</td>
+          <td class="num">${Number(r.terkunci) ? '<span class="muted small">Dibayar</span>' : `<button type="button" class="ds-hapus" data-adj-hapus="${r.id}" title="Hapus" aria-label="Hapus"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div>` : ''}`;
+}
+
+async function simpanAdjust() {
+  const f = state.adj.form;
+  f.dari = $('adj-dari').value;
+  f.ke = $('adj-ke').value;
+  f.nilai = angkaBulat($('adj-nilai').value);
+  f.catatan = $('adj-catatan').value.trim();
+  if (!f.dari || !f.ke || !f.nilai) { renderAdjust('Isi Dari, Ke, dan Nilai.'); return; }
+  $('adj-simpan').disabled = true;
+  try {
+    await kirimJson('/api/komisi/adjust', { periode: state.bulan, ...f });
+    state.adj.form = { dari: '', ke: '', nilai: '', catatan: '' };
+    toast('Adjustment tersimpan');
+    await Promise.all([muatAdjust(), muatPayment()]);
+  } catch (e) {
+    renderAdjust(e.message);
+  }
+}
+
+async function hapusAdjust(id, tombol) {
+  if (!confirm('Hapus adjustment ini?')) return;
+  tombol.disabled = true;
+  try {
+    await kirimJson('/api/komisi/adjust/hapus', { id });
+    toast('Adjustment dihapus');
+    await Promise.all([muatAdjust(), muatPayment()]);
+  } catch (e) {
+    toast(e.message);
+    tombol.disabled = false;
+  }
+}
+
 async function bukaUbahSales(sales) {
   $('m-ubah-judul').textContent = 'Perubahan Sales';
   $('m-ubah-sub').textContent = [namaBulan(state.bulan), sales].filter(Boolean).join(' · ');
@@ -688,7 +792,6 @@ function gantiBulan(b) {
   state.s.halaman = 1;
   kosongkanPilih();
   kosongkanPilihP();
-  state.os.set(b);
   muatPayment();
   if (state.tab === 'summary') muatSummary();
 }
@@ -755,6 +858,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('.cek-tab').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab !== state.tab) pilihTab(b.dataset.tab, true); }));
 
   $('p-ubah-sales').addEventListener('click', () => bukaUbahSales(''));
+  $('p-adjust').addEventListener('click', bukaAdjust);
+  $('m-adj-isi').addEventListener('click', e => {
+    if (e.target.closest('#adj-simpan')) { simpanAdjust(); return; }
+    const h = e.target.closest('[data-adj-hapus]');
+    if (h) hapusAdjust(Number(h.dataset.adjHapus), h);
+  });
+  $('m-adj-isi').addEventListener('focusout', e => {
+    if (e.target.id === 'adj-nilai') { const n = angkaBulat(e.target.value); e.target.value = n ? fmtAngka.format(n) : ''; }
+  });
+  $('os-komisi').addEventListener('click', e => {
+    const r = e.target.closest('[data-detail]');
+    if (r) bukaSales(r.dataset.detail);
+  });
   $('tbl-payment').addEventListener('click', e => {
     const u = e.target.closest('[data-ubah]');
     if (u) { bukaUbahSales(u.dataset.ubah); return; }
@@ -855,8 +971,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   state.bulan = /^\d{4}-\d{2}$/.test(simpan) && simpan <= bulanIni() ? simpan : geserBulan(bulanIni(), -1);
   pilihBulan($('bulan-pilih'), { nilai: state.bulan, maks: bulanIni(), ubah: gantiBulan });
   linkUnduh();
-  state.os = OmzetSales($('os-komisi'), state.bulan, { tanpaNavigasi: true });
-  state.os.set();
   await muatInfo();
   muatPayment();
   pilihTab(location.hash.slice(1), false);
