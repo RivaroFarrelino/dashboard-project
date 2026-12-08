@@ -183,15 +183,16 @@ function tampilMode(mode) {
   $('btn-kembali').hidden = mode !== 'detail';
 }
 
-const FILTER = ['q', 'sales', 'bayar', 'produksi', 'kirim', 'tahun', 'bulan'];
+const FILTER = ['q', 'sales', 'status', 'bayar', 'produksi', 'kirim', 'tahun', 'bulan'];
 const PILIHAN = {
+  status: { belum: 'Belum', progress: 'Progress', selesai: 'Selesai' },
   bayar: { belum: 'Belum bayar', dp: 'Sudah DP', lunas: 'Lunas' },
   produksi: { belum: 'Belum mulai', sebagian: 'Sebagian', selesai: 'Selesai' },
   kirim: { belum: 'Belum kirim', sebagian: 'Sebagian', selesai: 'Selesai' }
 };
-const JUDUL_PILIHAN = { bayar: 'Bayar', produksi: 'Produksi', kirim: 'Kirim' };
+const JUDUL_PILIHAN = { status: 'Status', bayar: 'Bayar', produksi: 'Produksi', kirim: 'Kirim' };
 const SALES_AWAL = 8;
-const STATUS_PROJECT = ['Belum', 'Progress', 'Done'];
+const STATUS_PROJECT = ['Belum', 'Progress', 'Selesai'];
 const statusProject = v => `<span class="st-proj st-${Number(v)}">${STATUS_PROJECT[Number(v)] || '–'}</span>`;
 const KOLOM_DAFTAR = [
   ['kode', 'Kode Project'], ['nama', 'Nama Project'], ['customer', 'Customer'], ['sales', 'Sales'], ['status', 'Status'],
@@ -245,7 +246,7 @@ function isiFilterUi() {
   $('btn-filter').classList.toggle('ada', n > 0);
   const pil = [];
   if (f.tahun) pil.push(['tahun', labelPeriode(f)]);
-  ['bayar', 'produksi', 'kirim'].forEach(k => {
+  ['status', 'bayar', 'produksi', 'kirim'].forEach(k => {
     if (f[k]) pil.push([k, k === 'bayar' ? (PILIHAN[k][f[k]] || f[k]) : `${JUDUL_PILIHAN[k]}: ${(PILIHAN[k][f[k]] || f[k]).toLowerCase()}`]);
   });
   if (f.sales) pil.push(['sales', f.sales]);
@@ -351,7 +352,7 @@ function chip(nilai, label, aktif) {
 
 function renderLaci() {
   const d = daftar.draf;
-  ['bayar', 'produksi', 'kirim'].forEach(k => {
+  ['status', 'bayar', 'produksi', 'kirim'].forEach(k => {
     $(`c-${k}`).innerHTML = Object.entries(PILIHAN[k]).map(([v, l]) => chip(v, l, d[k] === v)).join('');
   });
   const tahun = (daftar.opsi ? daftar.opsi.tahun.map(String) : []);
@@ -713,17 +714,20 @@ async function bukaDokumen(so) {
     const data = await ambilJson(`/api/so/${encodeURIComponent(so)}/dokumen`);
     state.dokumen = data;
     const s = data.so;
+    const minus = (data.proforma || []).filter(p => !p.is_batal && !p.hilang_di_bc && Number(p.nilai) < 0)
+      .reduce((a, p) => a + Number(p.nilai), 0);
+    const akumulasi = Number(s.paid || 0) + minus;
     $('m-judul').textContent = `SO ${s.so_no} · ${s.customer || ''} · ${s.project_code || ''}`;
     $('m-kpi').innerHTML = [
       ['Proforma Created', angka(s.pi_created)],
-      ['Proforma Paid', angka(s.paid)],
+      ['Akumulasi Proforma', angka(akumulasi), minus ? `+${fmtAngka.format(s.paid || 0)} · −${fmtAngka.format(-minus)}` : ''],
       ...(Number(s.nopay_in) ? [['NO-PAY In', angka(s.nopay_in)]] : []),
       ...(Number(s.nopay_out) ? [['NO-PAY Out', angka(s.nopay_out)]] : []),
       ['% Created / Kontrak', persen(s.pct_pi)],
-      ['% Paid / Kontrak', persen(s.pct_paid)],
+      ['% Akumulasi / Kontrak', persen(Number(s.kontrak) ? akumulasi / Number(s.kontrak) * 100 : s.pct_paid)],
       ['Invoice Created', angka(s.invoice_created)],
       ['Sisa OTS', angka(s.sisa_ots)]
-    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('');
+    ].map(([l, v, sub]) => `<div><span>${l}</span><b>${v}</b>${sub ? `<small class="m-kpi-sub">${sub}</small>` : ''}</div>`).join('');
     renderProforma(data.proforma);
     renderNopay(data.nopay || []);
     renderInvoice();
