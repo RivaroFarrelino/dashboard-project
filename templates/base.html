@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=aset_v) }}">
 </head>
-<body data-brand="{{ brand_kode }}">
+<body data-brand="{{ brand_kode }}" class="{% if user and user.peran == 'SALES' %}peran-sales{% endif %}">
   <div class="layout">
     <aside class="sidebar">
       <div class="logo">
@@ -57,15 +57,21 @@
         <a href="/data-bermasalah" class="nav-item {% if active == 'bermasalah' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>Data Bermasalah</span>
         </a>
+        {% if not user or user.peran != 'SALES' %}
         <a href="/perubahan-data" class="nav-item {% if active == 'perubahan' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Perubahan Data</span>{% if notif_sales %}<b class="nav-badge" title="{{ notif_sales }} perubahan nama sales">{{ notif_sales if notif_sales < 100 else '99+' }}</b>{% endif %}
         </a>
+        {% endif %}
+        {% if not user or user.peran != 'SALES' %}
         <a href="/penagihan-fg" class="nav-item {% if active == 'penagihan' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span>Penagihan FG</span>
         </a>
+        {% endif %}
+        {% if not user or user.peran != 'SALES' %}
         <a href="/proforma-fg" class="nav-item {% if active == 'proforma' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span>Riwayat Proforma</span>
         </a>
+        {% endif %}
         {% if user and user.peran == 'ADMIN' %}
         <a href="/pengguna" class="nav-item {% if active == 'pengguna' %}active{% endif %}">
           <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Pengguna</span>
