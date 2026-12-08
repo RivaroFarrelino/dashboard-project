@@ -16,7 +16,10 @@ import db
 bp = Blueprint("auth", __name__)
 log = logging.getLogger("dashboard.auth")
 
-PERAN = {"ADMIN": "Admin", "FINANCE": "Finance"}
+PERAN = {"ADMIN": "Admin", "FINANCE": "Finance", "SALES": "Sales"}
+SALES_POST = {"/logout", "/akun/password", "/api/brand", "/api/export/xlsx"}
+SALES_TOLAK = ("/penagihan-fg", "/proforma-fg", "/perubahan-data", "/data-sales", "/pengguna", "/api/penagihan",
+               "/api/proforma", "/api/data-sales", "/api/pengguna", "/api/perubahan/kalender")
 MAKS_GAGAL_USER = 5
 MAKS_GAGAL_IP = 20
 MENIT_KUNCI = 15
@@ -148,6 +151,10 @@ def cek_login():
         return _tolak(PESAN_SESI, 401) or redirect(url_for("auth.login", next=tujuan))
     if g.user["harus_ganti"] and request.endpoint not in BEBAS_GANTI:
         return _tolak("Ganti password dulu sebelum melanjutkan.", 403) or redirect(url_for("auth.akun"))
+    if g.user["peran"] == "SALES":
+        jalur = request.path.rstrip("/") or "/"
+        if (request.method != "GET" and jalur not in SALES_POST) or jalur.startswith(SALES_TOLAK) or jalur == "/api/perubahan":
+            return _tolak("Anda tidak punya akses untuk tindakan ini.", 403) or redirect(url_for("index"))
     return None
 
 
