@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const LABEL_PERAN = { ADMIN: 'Admin', FINANCE: 'Finance' };
-const KELAS_PERAN = { ADMIN: 'b-blue', FINANCE: 'b-green' };
+const LABEL_PERAN = { ADMIN: 'Admin', FINANCE: 'Finance', SALES: 'Sales' };
+const KELAS_PERAN = { ADMIN: 'b-blue', FINANCE: 'b-green', SALES: 'b-amber' };
 const state = { rows: [], saya: null, edit: null };
 
 let timerToast = null;
