@@ -261,15 +261,17 @@ def api_projects_daftar():
     sql = SQL_DAFTAR + ("HAVING " + " AND ".join(having) + " " if having else "")
     if a.get("hitung") == "1":
         return jsonify(total=db.query_one("SELECT COUNT(*) AS n FROM (" + sql + ") x", params)["n"])
-    urut = URUT_DAFTAR.get(a.get("urut", ""), "so_terakhir")
-    arah = "ASC" if a.get("arah") == "asc" else "DESC"
+    kolom = [k for k in a.get("urut", "").split(",") if k in URUT_DAFTAR][:3] or ["so_terakhir"]
+    arah = a.get("arah", "").split(",")
+    urut = ", ".join(
+        f"{URUT_DAFTAR[k]} {'ASC' if i < len(arah) and arah[i] == 'asc' else 'DESC'}" for i, k in enumerate(kolom))
     try:
         halaman = max(1, int(a.get("halaman", "1")))
     except ValueError:
         halaman = 1
     rows = db.query(
         "SELECT x.*, COUNT(*) OVER () AS total FROM (" + sql + ") x "
-        f"ORDER BY {urut} {arah}, kode LIMIT %s OFFSET %s",
+        f"ORDER BY {urut}, kode LIMIT %s OFFSET %s",
         params + [UKURAN_DAFTAR, (halaman - 1) * UKURAN_DAFTAR],
     )
     if rows:
