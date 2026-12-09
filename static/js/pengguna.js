@@ -54,7 +54,7 @@ function render() {
       <tr class="${r.is_active ? '' : 'redup'}" data-id="${r.id}">
         <td><b>${esc(r.nama)}</b>${saya ? ' <span class="muted small">(Anda)</span>' : ''}<span class="sub-sel">Dibuat ${tanggal(r.created_at)}${r.created_by ? ` oleh ${esc(r.created_by)}` : ''}</span></td>
         <td>${esc(r.username)}</td>
-        <td><span class="badge ${KELAS_PERAN[r.peran] || 'b-gray'}">${esc(LABEL_PERAN[r.peran] || r.peran)}</span></td>
+        <td><span class="badge ${KELAS_PERAN[r.peran] || 'b-gray'}">${esc(LABEL_PERAN[r.peran] || r.peran)}</span>${r.peran === 'SALES' && r.brand_akses ? `<span class="sub-sel">${esc(r.brand_akses.split(',').join(', '))}</span>` : ''}</td>
         <td>${status.join(' ')}</td>
         <td>${waktu(r.last_login_at)}</td>
         <td class="aksi-sel">
@@ -87,6 +87,13 @@ function errorForm(t) {
   el.hidden = !t;
 }
 
+const kotakBrand = () => [...document.querySelectorAll('input[name="f-brand"]')];
+const brandDipilih = () => kotakBrand().filter(c => c.checked).map(c => c.value);
+
+function aturBrand() {
+  $('f-brand-wrap').hidden = $('f-peran').value !== 'SALES';
+}
+
 function bukaForm(r) {
   state.edit = r || null;
   errorForm('');
@@ -98,6 +105,9 @@ function bukaForm(r) {
   $('f-peran').value = r ? r.peran : 'FINANCE';
   const saya = r && r.id === state.saya;
   $('f-peran').disabled = Boolean(saya);
+  const akses = r && r.brand_akses ? r.brand_akses.split(',') : ['AST'];
+  kotakBrand().forEach(c => { c.checked = akses.includes(c.value); });
+  aturBrand();
   $('f-aktif-wrap').hidden = !r || saya;
   $('f-aktif').checked = r ? Boolean(r.is_active) : true;
   $('f-catatan').hidden = Boolean(r);
@@ -122,14 +132,17 @@ async function simpanForm(e) {
     $('f-username').focus();
     return;
   }
+  const peran = $('f-peran').value;
+  const brand = brandDipilih();
+  if (peran === 'SALES' && !brand.length) { errorForm('Pilih minimal satu brand untuk Sales.'); return; }
   tombol.disabled = true;
   try {
     if (state.edit) {
-      await kirimJson(`/api/pengguna/${state.edit.id}`, { nama, peran: $('f-peran').value, is_active: $('f-aktif').checked });
+      await kirimJson(`/api/pengguna/${state.edit.id}`, { nama, peran, brand, is_active: $('f-aktif').checked });
       $('m-form').hidden = true;
       toast('Perubahan disimpan.');
     } else {
-      const hasil = await kirimJson('/api/pengguna', { nama, username, peran: $('f-peran').value });
+      const hasil = await kirimJson('/api/pengguna', { nama, username, peran, brand });
       $('m-form').hidden = true;
       tampilPassword(hasil);
     }
@@ -165,7 +178,9 @@ async function aksiBaris(e) {
     if (!aktifkan && !confirm(`Nonaktifkan ${r.nama}? Dia otomatis keluar dan tidak bisa login sampai diaktifkan lagi.`)) return;
     b.disabled = true;
     try {
-      await kirimJson(`/api/pengguna/${r.id}`, { nama: r.nama, peran: r.peran, is_active: aktifkan });
+      await kirimJson(`/api/pengguna/${r.id}`, {
+        nama: r.nama, peran: r.peran, brand: r.brand_akses ? r.brand_akses.split(',') : [], is_active: aktifkan,
+      });
       toast(`${r.nama} ${aktifkan ? 'diaktifkan' : 'dinonaktifkan'}.`);
       await muat();
     } catch (err) {
@@ -178,6 +193,7 @@ async function aksiBaris(e) {
 document.addEventListener('DOMContentLoaded', () => {
   $('btn-tambah').addEventListener('click', () => bukaForm(null));
   $('f-user').addEventListener('submit', simpanForm);
+  $('f-peran').addEventListener('change', aturBrand);
   $('tbl-user').addEventListener('click', aksiBaris);
   document.querySelectorAll('[data-tutup]').forEach(b => b.addEventListener('click', () => tutupModal(b)));
   document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m && m.id !== 'm-password') m.hidden = true; }));
