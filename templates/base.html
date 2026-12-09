@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Dashboard Project</title>
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
-  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png') }}">
-  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png', v=aset_v) }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg', v=aset_v) }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png', v=aset_v) }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,26 +17,31 @@
   <div class="layout">
     <aside class="sidebar">
       <div class="logo">
-        <img class="logo-mark" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="">
-        <div>
-          <div class="logo-title">Dashboard Project</div>
-          <div class="logo-sub">PT Allure Alluminio</div>
-        </div>
+        <img class="logo-allure" src="{{ url_for('static', filename='img/logo-allure.png') }}" alt="Allure Industries">
+        <div class="logo-sub">Dashboard Project</div>
       </div>
-      <div class="merk" id="merk">
-        <button type="button" class="merk-btn" id="merk-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="merk-menu">
-          <span class="merk-logo" data-b="{{ brand_kode }}">{{ brand_kode }}</span>
-          <span class="merk-teks"><span class="merk-label">Brand</span><span class="merk-nama">{{ brand_nama }}</span></span>
+      <div class="merk" id="merk" data-grup="{{ grup_kode }}" data-pilih="{{ brand_pilih|join(',') }}">
+        <button type="button" class="merk-btn" id="merk-btn" aria-haspopup="true" aria-expanded="false" aria-controls="merk-menu">
+          <span class="merk-logo" data-b="{{ grup_kode }}">{{ grup_kode }}</span>
+          <span class="merk-teks"><span class="merk-label">{% if brand_semua %}Brand{% else %}{{ brand_pilih|join(', ') }}{% endif %}</span><span class="merk-nama">{{ grup_nama }}</span></span>
           <svg class="merk-panah" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></svg>
         </button>
-        <div class="merk-menu" id="merk-menu" role="listbox" aria-label="Pilih brand" hidden>
-          {% for kode, b in daftar_brand.items() %}
-          <button type="button" role="option" class="merk-opsi{% if kode == brand_kode %} aktif{% endif %}" data-brand="{{ kode }}" aria-selected="{{ 'true' if kode == brand_kode else 'false' }}">
-            <span class="merk-logo" data-b="{{ kode }}">{{ kode }}</span>
-            <span class="merk-teks"><span class="merk-nama">{{ b.nama }}</span></span>
+        <div class="merk-menu" id="merk-menu" aria-label="Pilih brand" hidden>
+          {% for gk, gr in daftar_grup.items() %}
+          <button type="button" class="merk-opsi{% if gk == grup_kode %} aktif{% endif %}" data-grup="{{ gk }}">
+            <span class="merk-logo" data-b="{{ gk }}">{{ gk }}</span>
+            <span class="merk-teks"><span class="merk-nama">{{ gr.nama }}</span></span>
             <svg class="merk-cek" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
           </button>
+          {% if gr.brand|length > 1 %}
+          <div class="merk-anak" data-grup="{{ gk }}">
+            {% for b in gr.brand %}
+            <label class="merk-cb"><input type="checkbox" value="{{ b }}"{% if gk == grup_kode and b in brand_pilih %} checked{% endif %}><span>{{ daftar_brand[b].nama }}</span></label>
+            {% endfor %}
+          </div>
+          {% endif %}
           {% endfor %}
+          <button type="button" class="btn-utama merk-terap" id="merk-terap" hidden>Terapkan</button>
         </div>
       </div>
       <nav class="nav">
