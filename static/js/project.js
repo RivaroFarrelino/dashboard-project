@@ -201,15 +201,19 @@ const KOLOM_DAFTAR = [
   ['so_terakhir', 'SO Terakhir', 'num']
 ];
 const daftar = {
-  f: {}, draf: {}, urut: 'so_terakhir', arah: 'desc', halaman: 1, total: 0, ukuran: 50, no: 0,
+  f: {}, draf: {}, urut: [{ k: 'so_terakhir', a: 'desc' }], halaman: 1, total: 0, ukuran: 50, no: 0,
   opsi: null, memuatOpsi: false, qs: '', salesSemua: false, noHitung: 0, timerHitung: null
 };
 
 function bacaFilterUrl(p) {
   FILTER.forEach(k => { daftar.f[k] = (p.get(k) || '').trim(); });
   if (!daftar.f.tahun) daftar.f.bulan = '';
-  daftar.urut = KOLOM_DAFTAR.some(k => k[0] === p.get('urut')) ? p.get('urut') : 'so_terakhir';
-  daftar.arah = p.get('arah') === 'asc' ? 'asc' : 'desc';
+  const arah = (p.get('arah') || '').split(',');
+  const urut = (p.get('urut') || '').split(',')
+    .map((k, i) => ({ k, a: arah[i] === 'asc' ? 'asc' : 'desc' }))
+    .filter((u, i, l) => KOLOM_DAFTAR.some(c => c[0] === u.k) && l.findIndex(x => x.k === u.k) === i)
+    .slice(0, URUT_MAKS);
+  daftar.urut = urut.length ? urut : [{ k: 'so_terakhir', a: 'desc' }];
   daftar.halaman = Math.max(1, parseInt(p.get('halaman'), 10) || 1);
 }
 
@@ -221,9 +225,31 @@ function qsFilter(f) {
 
 function qsDaftar() {
   const p = qsFilter(daftar.f);
-  if (daftar.urut !== 'so_terakhir' || daftar.arah !== 'desc') { p.set('urut', daftar.urut); p.set('arah', daftar.arah); }
+  if (!urutAwal()) setUrut(p);
   if (daftar.halaman > 1) p.set('halaman', daftar.halaman);
   return p.toString();
+}
+
+const URUT_MAKS = 3;
+const TEKS_URUT = ['kode', 'nama', 'customer', 'sales', 'status'];
+const arahAwal = k => TEKS_URUT.includes(k) ? 'asc' : 'desc';
+const urutAwal = () => daftar.urut.length === 1 && daftar.urut[0].k === 'so_terakhir' && daftar.urut[0].a === 'desc';
+
+function setUrut(p) {
+  p.set('urut', daftar.urut.map(u => u.k).join(','));
+  p.set('arah', daftar.urut.map(u => u.a).join(','));
+}
+
+function ubahUrut(k, tambah) {
+  const i = daftar.urut.findIndex(u => u.k === k);
+  if (tambah) {
+    if (i >= 0) daftar.urut[i].a = daftar.urut[i].a === 'asc' ? 'desc' : 'asc';
+    else daftar.urut = [...daftar.urut, { k, a: arahAwal(k) }].slice(-URUT_MAKS);
+  } else if (daftar.urut.length === 1 && i === 0) {
+    daftar.urut[0].a = daftar.urut[0].a === 'asc' ? 'desc' : 'asc';
+  } else {
+    daftar.urut = [{ k, a: arahAwal(k) }];
+  }
 }
 
 function labelPeriode(f) {
@@ -232,7 +258,7 @@ function labelPeriode(f) {
 }
 
 function jumlahFilter(f) {
-  return ['sales', 'bayar', 'produksi', 'kirim', 'tahun'].filter(k => f[k]).length;
+  return ['sales', 'status', 'bayar', 'produksi', 'kirim', 'tahun'].filter(k => f[k]).length;
 }
 
 const IKON_X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -289,8 +315,7 @@ async function muatDaftar() {
   if (!tbl.tHead) tbl.innerHTML = '<tbody><tr><td class="loading">Memuat daftar project…</td></tr></tbody>';
   tbl.classList.add('memuat');
   const p = new URLSearchParams(daftar.qs);
-  p.set('urut', daftar.urut);
-  p.set('arah', daftar.arah);
+  setUrut(p);
   p.set('halaman', daftar.halaman);
   try {
     const data = await ambilJson(`/api/projects/daftar?${p}`);
@@ -317,9 +342,11 @@ function selPersen(v) {
 
 function renderDaftar(rows) {
   const head = KOLOM_DAFTAR.map(([k, label, kelas]) => {
-    const aktif = daftar.urut === k;
-    const panah = aktif ? (daftar.arah === 'asc' ? ' ↑' : ' ↓') : '';
-    return `<th class="sortir${kelas ? ` ${kelas}` : ''}${aktif ? ' aktif' : ''}" data-urut="${k}">${label}${panah}</th>`;
+    const i = daftar.urut.findIndex(u => u.k === k);
+    const aktif = i >= 0;
+    const panah = aktif ? (daftar.urut[i].a === 'asc' ? ' ↑' : ' ↓') : '';
+    const ke = aktif && daftar.urut.length > 1 ? `<sup class="urut-ke">${i + 1}</sup>` : '';
+    return `<th class="sortir${kelas ? ` ${kelas}` : ''}${aktif ? ' aktif' : ''}" data-urut="${k}">${label}${panah}${ke}</th>`;
   }).join('');
   const body = rows.length ? rows.map(r => `
     <tr class="baris-project" data-kode="${esc(r.kode)}" tabindex="0">
@@ -446,7 +473,7 @@ function setupDaftar() {
     const b = e.target.closest('[data-hapus]');
     if (!b) return;
     const k = b.dataset.hapus;
-    if (k === 'semua') ['sales', 'bayar', 'produksi', 'kirim', 'tahun', 'bulan'].forEach(x => { daftar.f[x] = ''; });
+    if (k === 'semua') ['sales', 'status', 'bayar', 'produksi', 'kirim', 'tahun', 'bulan'].forEach(x => { daftar.f[x] = ''; });
     else { daftar.f[k] = ''; if (k === 'tahun') daftar.f.bulan = ''; }
     terapkanFilter();
   });
@@ -457,12 +484,12 @@ function setupDaftar() {
   });
   $('sales-lagi').addEventListener('click', () => { daftar.salesSemua = !daftar.salesSemua; renderLaci(); });
   $('laci-hapus').addEventListener('click', () => {
-    ['sales', 'bayar', 'produksi', 'kirim', 'tahun', 'bulan'].forEach(k => { daftar.draf[k] = ''; });
+    ['sales', 'status', 'bayar', 'produksi', 'kirim', 'tahun', 'bulan'].forEach(k => { daftar.draf[k] = ''; });
     renderLaci();
     hitungDraf();
   });
   $('laci-terap').addEventListener('click', () => {
-    ['sales', 'bayar', 'produksi', 'kirim', 'tahun', 'bulan'].forEach(k => { daftar.f[k] = daftar.draf[k] || ''; });
+    ['sales', 'status', 'bayar', 'produksi', 'kirim', 'tahun', 'bulan'].forEach(k => { daftar.f[k] = daftar.draf[k] || ''; });
     tutupLaci();
     terapkanFilter();
   });
@@ -472,14 +499,15 @@ function setupDaftar() {
   $('tbl-daftar').addEventListener('click', e => {
     const th = e.target.closest('th[data-urut]');
     if (th) {
-      const k = th.dataset.urut;
-      if (daftar.urut === k) daftar.arah = daftar.arah === 'asc' ? 'desc' : 'asc';
-      else { daftar.urut = k; daftar.arah = ['kode', 'nama', 'customer', 'sales'].includes(k) ? 'asc' : 'desc'; }
+      ubahUrut(th.dataset.urut, e.shiftKey);
       terapkanFilter();
       return;
     }
     const tr = e.target.closest('tr[data-kode]');
     if (tr) bukaDariDaftar(tr.dataset.kode);
+  });
+  $('tbl-daftar').addEventListener('mousedown', e => {
+    if (e.shiftKey && e.target.closest('th[data-urut]')) e.preventDefault();
   });
   $('tbl-daftar').addEventListener('keydown', e => {
     const tr = e.target.closest('tr[data-kode]');
