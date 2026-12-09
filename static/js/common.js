@@ -141,11 +141,22 @@ function kirimJson(url, body) {
   if (!wadah) return;
   const btn = document.getElementById('merk-btn');
   const menu = document.getElementById('merk-menu');
-  const opsi = () => [...menu.querySelectorAll('.merk-opsi')];
+  const terap = document.getElementById('merk-terap');
+  const awal = { grup: wadah.dataset.grup, pilih: (wadah.dataset.pilih || '').split(',').filter(Boolean).sort().join(',') };
+  const fokusan = () => [...menu.querySelectorAll('.merk-opsi, .merk-cb input, .merk-terap:not([hidden])')];
+  const pilihan = () => {
+    const cek = [...menu.querySelectorAll('.merk-cb input:checked')];
+    const grup = cek.length ? cek[0].closest('.merk-anak').dataset.grup : null;
+    return { grup, brand: cek.map(c => c.value) };
+  };
+  const segarTerap = () => {
+    const p = pilihan();
+    terap.hidden = !p.grup || (p.grup === awal.grup && [...p.brand].sort().join(',') === awal.pilih);
+  };
   const buka = fokus => {
     menu.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
-    if (fokus) (menu.querySelector('.merk-opsi.aktif') || opsi()[0]).focus();
+    if (fokus) (menu.querySelector('.merk-opsi.aktif') || fokusan()[0]).focus();
   };
   const tutup = kembali => {
     if (menu.hidden) return;
@@ -153,31 +164,51 @@ function kirimJson(url, body) {
     btn.setAttribute('aria-expanded', 'false');
     if (kembali) btn.focus();
   };
+  const simpan = async (grup, brand) => {
+    tutup(false);
+    wadah.classList.add('memuat');
+    try {
+      await kirimJson('/api/brand', { grup, brand });
+      location.href = location.pathname;
+    } catch (err) {
+      wadah.classList.remove('memuat');
+      if (typeof toast === 'function') toast(err.message);
+    }
+  };
   btn.addEventListener('click', () => (menu.hidden ? buka(false) : tutup(false)));
   btn.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); buka(true); }
   });
   menu.addEventListener('keydown', e => {
-    const list = opsi();
+    const list = fokusan();
     const i = list.indexOf(document.activeElement);
     if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length].focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
     else if (e.key === 'Escape' || e.key === 'Tab') tutup(e.key === 'Escape');
   });
   document.addEventListener('click', e => { if (!wadah.contains(e.target)) tutup(false); });
-  menu.addEventListener('click', async e => {
+  menu.addEventListener('change', e => {
+    const cb = e.target.closest('.merk-cb input');
+    if (!cb) return;
+    const grup = cb.closest('.merk-anak').dataset.grup;
+    menu.querySelectorAll('.merk-anak').forEach(a => {
+      if (a.dataset.grup !== grup) a.querySelectorAll('input').forEach(x => { x.checked = false; });
+    });
+    segarTerap();
+  });
+  menu.addEventListener('click', e => {
+    if (e.target.closest('.merk-terap')) {
+      const p = pilihan();
+      if (p.grup) simpan(p.grup, p.brand);
+      return;
+    }
     const o = e.target.closest('.merk-opsi');
     if (!o) return;
-    if (o.classList.contains('aktif')) { tutup(true); return; }
-    tutup(false);
-    wadah.classList.add('memuat');
-    try {
-      await kirimJson('/api/brand', { brand: o.dataset.brand });
-      location.href = location.pathname;
-    } catch (err) {
-      wadah.classList.remove('memuat');
-      if (typeof toast === 'function') toast(err.message);
-    }
+    const grup = o.dataset.grup;
+    const anak = menu.querySelector(`.merk-anak[data-grup="${grup}"]`);
+    const semua = anak ? [...anak.querySelectorAll('input')].map(x => x.value) : [];
+    if (grup === awal.grup && (!anak || awal.pilih === [...semua].sort().join(','))) { tutup(true); return; }
+    simpan(grup, semua);
   });
 })();
 
