@@ -27,8 +27,8 @@ BRANDS = {
     "MAX": {"nama": "Alphamax", "pi_item": "SALES-ALPHAMAX-PL", "pi_lokasi": "FG-MAX", "pi_series": "PI-MAX"},
 }
 GRUP_BRAND = {
-    "AST": {"nama": "Astral", "brand": ("AST", "ASTA", "CAR", "FOR")},
-    "MAX": {"nama": "Alphamax", "brand": ("MAX",)},
+    "AST": {"nama": "Astral", "logo": "ASTRAL", "brand": ("AST", "ASTA", "CAR", "FOR")},
+    "MAX": {"nama": "Alphamax", "logo": "MAX", "brand": ("MAX",)},
 }
 BRAND_AWAL = "AST"
 PESAN_GAGAL = "Data belum bisa dimuat. Coba lagi beberapa saat lagi."
@@ -55,6 +55,7 @@ app = Flask(__name__)
 app.json = JsonProvider(app)
 app.teardown_appcontext(db.close_db)
 auth.init_app(app)
+app.config["BRAND_KODE"] = list(BRANDS)
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("dashboard")
 N8N_PROFORMA_URL = os.environ.get("N8N_PROFORMA_URL", "").strip()
@@ -78,14 +79,38 @@ def handle_error(err):
     return render_template("error.html", pesan=PESAN_GAGAL), 500
 
 
+def akses_brand():
+    u = g.get("user")
+    if u and u.get("peran") == "SALES":
+        boleh = [b for b in str(u.get("brand_akses") or "").split(",") if b in BRANDS]
+        return tuple(boleh) or (BRAND_AWAL,)
+    return tuple(BRANDS)
+
+
+def grup_akses():
+    boleh = akses_brand()
+    hasil = {}
+    for k, v in GRUP_BRAND.items():
+        isi = tuple(b for b in v["brand"] if b in boleh)
+        if isi:
+            hasil[k] = {**v, "brand": isi}
+    return hasil
+
+
+def _brand_awal(isi):
+    return (BRAND_AWAL,) if BRAND_AWAL in isi else isi[:1]
+
+
 def grup_merk():
     gk = g.get("grup")
     if gk:
         return gk
+    grup = grup_akses()
     gk = session.get("grup")
-    if gk not in GRUP_BRAND:
+    if gk not in grup:
         lama = session.get("brand")
-        gk = next((k for k, v in GRUP_BRAND.items() if lama in v["brand"]), BRAND_AWAL)
+        gk = next((k for k, v in grup.items() if lama in v["brand"]), None)
+        gk = gk or (BRAND_AWAL if BRAND_AWAL in grup else next(iter(grup)))
     g.grup = gk
     return gk
 
@@ -94,12 +119,12 @@ def merk_in():
     pilih = g.get("brand_in")
     if pilih:
         return pilih
-    isi = GRUP_BRAND[grup_merk()]["brand"]
+    isi = grup_akses()[grup_merk()]["brand"]
     simpan = session.get("brand_pilih")
-    if not isinstance(simpan, list):
+    if not isinstance(simpan, list) or session.get("grup") != grup_merk():
         lama = session.get("brand")
-        simpan = [lama] if lama in isi else list(isi)
-    pilih = tuple(b for b in isi if b in simpan) or isi
+        simpan = [lama] if lama in isi else list(_brand_awal(isi))
+    pilih = tuple(b for b in isi if b in simpan) or _brand_awal(isi)
     g.brand_in = pilih
     return pilih
 
@@ -123,12 +148,13 @@ def brand_so(so_no):
 
 @app.context_processor
 def inject_globals():
+    grup = grup_akses()
     gk = grup_merk()
     pilih = merk_in()
-    semua = GRUP_BRAND[gk]["brand"]
-    return {"brand_kode": merk(), "grup_kode": gk, "grup_nama": GRUP_BRAND[gk]["nama"],
-            "brand_pilih": pilih, "brand_semua": len(pilih) == len(semua), "daftar_grup": GRUP_BRAND,
-            "daftar_brand": BRANDS, "user": g.get("user"), "aset_v": ASET_VERSI, "notif_sales": _notif_sales()}
+    return {"brand_kode": merk(), "grup_kode": gk, "grup_nama": grup[gk]["nama"],
+            "brand_pilih": pilih, "brand_semua": len(pilih) == len(grup[gk]["brand"]), "daftar_grup": grup,
+            "semua_grup": GRUP_BRAND, "daftar_brand": BRANDS, "user": g.get("user"), "aset_v": ASET_VERSI,
+            "notif_sales": _notif_sales()}
 
 
 SQL_NOTIF_SALES = (
@@ -155,9 +181,10 @@ def _notif_sales():
 def api_brand():
     data = request.get_json(silent=True) or {}
     gk = str(data.get("grup", "")).upper()
-    if gk not in GRUP_BRAND:
+    grup = grup_akses()
+    if gk not in grup:
         return jsonify(pesan="Brand tidak dikenal."), 400
-    isi = GRUP_BRAND[gk]["brand"]
+    isi = grup[gk]["brand"]
     minta = data.get("brand")
     pilih = [b for b in isi if isinstance(minta, list) and b in [str(x).upper() for x in minta]] or list(isi)
     session["grup"] = gk
