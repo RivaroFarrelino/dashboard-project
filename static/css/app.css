@@ -66,7 +66,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .merk-btn:hover { border-color: #d3d6e0; }
 .merk-btn[aria-expanded="true"], .merk-btn:focus-visible { border-color: var(--text); box-shadow: 0 0 0 3px rgba(29, 33, 48, .06); outline: none; }
 .merk-logo {
-  width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+  min-width: 34px; height: 34px; padding: 0 6px; border-radius: 9px; flex-shrink: 0;
   display: grid; place-items: center; font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
   color: #fff; background: var(--accent);
 }
@@ -87,17 +87,29 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   display: flex; align-items: center; gap: 10px; width: 100%;
   background: none; border: 0; border-radius: 8px; padding: 7px 8px; font: inherit; color: var(--text); cursor: pointer; text-align: left;
 }
-.merk-opsi .merk-logo { width: 28px; height: 28px; border-radius: 7px; font-size: 9.5px; }
+.merk-opsi .merk-logo { min-width: 54px; height: 28px; padding: 0 5px; border-radius: 7px; font-size: 9.5px; }
 .merk-opsi:hover, .merk-opsi:focus-visible { background: var(--surface-2); outline: none; }
 .merk-cek { color: var(--accent); visibility: hidden; }
 .merk-opsi.aktif .merk-cek { visibility: visible; }
 .merk-opsi.aktif .merk-nama { color: var(--text); }
 .merk.memuat .merk-btn { opacity: .6; pointer-events: none; }
 .merk-logo[data-b="AST"] { background: var(--accent); }
-.merk-anak { display: flex; flex-direction: column; gap: 1px; padding: 0 0 4px 46px; }
+.merk-anak { display: flex; flex-direction: column; gap: 1px; padding: 0 0 4px 14px; }
 .merk-cb { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
 .merk-cb:hover { background: var(--surface-2); }
 .merk-cb input { accent-color: var(--accent); margin: 0; }
+.merk-kode {
+  min-width: 34px; height: 20px; padding: 0 5px; border-radius: 5px; flex-shrink: 0;
+  display: grid; place-items: center; font-size: 9px; font-weight: 700; letter-spacing: .04em;
+  color: #fff; background: var(--accent);
+}
+.merk-kode[data-b="ASTA"] { background: #d97706; }
+.merk-kode[data-b="CAR"] { background: #db2777; }
+.merk-kode[data-b="FOR"] { background: #059669; }
+.merk-kode[data-b="MAX"] { background: #0f8b8d; }
+.f-brand { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.f-brand-grup { display: flex; flex-direction: column; gap: 4px; }
+.f-brand-isi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
 .merk-terap { margin: 4px 2px 2px; width: auto; height: 34px; border-radius: 9px; font-size: 13px; }
 .merk-terap[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .merk-menu { animation: none; } .merk-panah { transition: none; } }
