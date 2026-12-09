@@ -489,6 +489,7 @@ body.halaman-login { background: var(--surface); min-height: 100vh; display: fle
 
 .tbl-daftar thead th.sortir { cursor: pointer; user-select: none; }
 .tbl-daftar thead th.sortir:hover, .tbl-daftar thead th.sortir.aktif { color: var(--accent); }
+.tbl-daftar thead th .urut-ke { font-size: 10px; margin-left: 2px; }
 .tbl-daftar tbody tr.baris-project { cursor: pointer; }
 .tbl-daftar tbody tr.baris-project:hover td, .tbl-daftar tbody tr.baris-project:focus-visible td { background: var(--surface-2); }
 .tbl-daftar tbody tr.baris-project:focus-visible { outline: none; }
