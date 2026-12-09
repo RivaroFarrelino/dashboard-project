@@ -8,7 +8,7 @@ import time
 from datetime import timedelta
 from urllib.parse import urlsplit
 
-from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
@@ -117,13 +117,16 @@ def _muat_user():
     if time.time() > float(session.get("exp", 0)):
         session.clear()
         return None
-    u = db.query_one(
-        "SELECT id, username, nama, peran, is_active, harus_ganti, versi_sesi, "
+    kolom = (
+        "SELECT id, username, nama, peran, is_active, harus_ganti, versi_sesi, {akses}"
         "DATE_FORMAT(last_login_at, '%%Y-%%m-%%d %%H:%%i') AS last_login_at, "
         "DATE_FORMAT(password_changed_at, '%%Y-%%m-%%d %%H:%%i') AS password_changed_at "
-        "FROM app_user WHERE id = %s",
-        (uid,),
+        "FROM app_user WHERE id = %s"
     )
+    try:
+        u = db.query_one(kolom.format(akses="brand_akses, "), (uid,))
+    except Exception:
+        u = db.query_one(kolom.format(akses=""), (uid,))
     if not u or not u["is_active"] or u["versi_sesi"] != session.get("ver"):
         session.clear()
         return None
@@ -320,7 +323,7 @@ def api_pengguna():
     if tolak:
         return tolak
     rows = db.query(
-        "SELECT id, username, nama, peran, is_active, harus_ganti, "
+        "SELECT id, username, nama, peran, brand_akses, is_active, harus_ganti, "
         "(kunci_sampai IS NOT NULL AND kunci_sampai > NOW()) AS dikunci, "
         "DATE_FORMAT(last_login_at, '%%Y-%%m-%%d %%H:%%i') AS last_login_at, "
         "DATE_FORMAT(created_at, '%%Y-%%m-%%d') AS created_at, created_by "
@@ -334,10 +337,17 @@ def _data_pengguna(data):
     nama = " ".join(str(data.get("nama", "")).split())[:100]
     peran = str(data.get("peran", ""))
     if len(nama) < 2:
-        return None, None, "Nama minimal 2 karakter."
+        return None, None, None, "Nama minimal 2 karakter."
     if peran not in PERAN:
-        return None, None, "Pilih peran yang tersedia."
-    return nama, peran, None
+        return None, None, None, "Pilih peran yang tersedia."
+    if peran != "SALES":
+        return nama, peran, None, None
+    minta = data.get("brand") if isinstance(data.get("brand"), list) else []
+    minta = {str(b).upper() for b in minta}
+    akses = [b for b in current_app.config.get("BRAND_KODE", []) if b in minta]
+    if not akses:
+        return None, None, None, "Pilih minimal satu brand untuk Sales."
+    return nama, peran, ",".join(akses), None
 
 
 @bp.post("/api/pengguna")
@@ -346,7 +356,7 @@ def api_tambah_pengguna():
     if tolak:
         return tolak
     data = request.get_json(silent=True) or {}
-    nama, peran, salah = _data_pengguna(data)
+    nama, peran, akses, salah = _data_pengguna(data)
     username = str(data.get("username", "")).strip().lower()
     if not salah and not POLA_USERNAME.match(username):
         salah = "Username 3–30 karakter: huruf kecil, angka, titik, strip, atau garis bawah."
@@ -356,12 +366,13 @@ def api_tambah_pengguna():
         return jsonify(pesan="Username sudah dipakai."), 409
     sementara = password_sementara()
     db.query(
-        "INSERT INTO app_user (username, nama, password_hash, peran, harus_ganti, created_by) "
-        "VALUES (%s, %s, %s, %s, 1, %s)",
-        (username, nama, generate_password_hash(sementara), peran, g.user["username"]),
+        "INSERT INTO app_user (username, nama, password_hash, peran, brand_akses, harus_ganti, created_by) "
+        "VALUES (%s, %s, %s, %s, %s, 1, %s)",
+        (username, nama, generate_password_hash(sementara), peran, akses, g.user["username"]),
     )
     baru = db.query_one("SELECT id FROM app_user WHERE username = %s", (username,))
-    catat("TAMBAH_USER", username, baru["id"] if baru else None, PERAN[peran], g.user["username"])
+    catat("TAMBAH_USER", username, baru["id"] if baru else None,
+          PERAN[peran] + (f" ({akses})" if akses else ""), g.user["username"])
     return jsonify(username=username, password_sementara=sementara), 201
 
 
@@ -371,7 +382,7 @@ def api_ubah_pengguna(uid):
     if tolak:
         return tolak
     data = request.get_json(silent=True) or {}
-    nama, peran, salah = _data_pengguna(data)
+    nama, peran, akses, salah = _data_pengguna(data)
     if salah:
         return jsonify(pesan=salah), 400
     aktif = 1 if data.get("is_active", True) else 0
@@ -382,10 +393,11 @@ def api_ubah_pengguna(uid):
         return jsonify(pesan="Anda tidak bisa menurunkan peran atau menonaktifkan akun sendiri."), 400
     keluar = int(peran != target["peran"] or aktif != target["is_active"])
     db.query(
-        "UPDATE app_user SET nama = %s, peran = %s, is_active = %s, versi_sesi = versi_sesi + %s WHERE id = %s",
-        (nama, peran, aktif, keluar, uid),
+        "UPDATE app_user SET nama = %s, peran = %s, brand_akses = %s, is_active = %s, versi_sesi = versi_sesi + %s "
+        "WHERE id = %s",
+        (nama, peran, akses, aktif, keluar, uid),
     )
-    perubahan = f"{PERAN[peran]}, {'aktif' if aktif else 'nonaktif'}"
+    perubahan = f"{PERAN[peran]}{f' ({akses})' if akses else ''}, {'aktif' if aktif else 'nonaktif'}"
     catat("UBAH_USER", target["username"], uid, perubahan, g.user["username"])
     return jsonify(ok=True)
 
