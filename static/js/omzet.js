@@ -344,6 +344,8 @@ function renderTabel() {
   bekukanKolom($('tbl-omzet'));
 }
 
+const urutTerbaru = (a, b) => String(b.o.tanggal).localeCompare(String(a.o.tanggal)) || b.r.so_no.localeCompare(a.r.so_no);
+
 function urlBulan(b) {
   const p = new URLSearchParams({ bulan: b });
   if (state.sales) p.set('sales', state.sales);
@@ -354,7 +356,7 @@ function renderPerubahan() {
   const q = $('cari-omzet').value.trim().toLowerCase();
   const ev = state.rows.filter(r => barisCocok(r, q)).flatMap(r =>
     r.omzet.filter(o => o.masuk && Number(o.ke) > 1).map(o => ({ r, o })));
-  ev.sort((a, b) => (a.o.bulan < b.o.bulan ? -1 : a.o.bulan > b.o.bulan ? 1 : a.r.so_no.localeCompare(b.r.so_no)));
+  ev.sort(urutTerbaru);
   const total = ev.reduce((a, x) => a + Number(x.o.nilai), 0);
   $('judul-ubah').textContent = `Perubahan nilai kontrak ${labelPeriode()} · ${ev.length} perubahan`;
   if (!ev.length) {
@@ -408,7 +410,7 @@ async function unduhExcel() {
   const baru = barisBaru(q).map(r => ['Omzet Baru', ...umum(r), 'Omzet Diakui', r.omzet[0] ? bulan(r.omzet[0].bulan) : '', nilaiDiakui(r), ...akhir(r)]);
   const ev = state.rows.filter(r => barisCocok(r, q)).flatMap(r =>
     r.omzet.filter(o => o.masuk && Number(o.ke) > 1).map(o => ({ r, o })));
-  ev.sort((a, b) => (a.o.bulan < b.o.bulan ? -1 : a.o.bulan > b.o.bulan ? 1 : a.r.so_no.localeCompare(b.r.so_no)));
+  ev.sort(urutTerbaru);
   const ubah = ev.map(({ r, o }) => ['Perubahan Omzet', ...umum(r), labelOmzet(Number(o.ke) - 1), bulan(o.bulan), Number(o.nilai), ...akhir(r)]);
   const baris = [...baru, ...ubah];
   const kolom = ['Status', 'No SO', 'Customer', 'Kode Project', 'Nama Project', 'Kontrak', 'TOP', 'Cash In', 'OTS', 'Omzet', 'Bulan',
