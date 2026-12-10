@@ -1612,6 +1612,7 @@ def _sql_cek(kategori, satu_project=False):
         "SELECT h.project_code, MAX(h.project_name) AS project_name, COUNT(*) AS n_so, "
         "MAX(COALESCE(h.order_date, h.posting_date)) AS tgl_akhir, "
         f"GROUP_CONCAT(DISTINCT {cust} ORDER BY {cust} SEPARATOR '\n') AS customer, "
+        "GROUP_CONCAT(DISTINCT NULLIF(TRIM(h.external_document_no), '') ORDER BY h.external_document_no SEPARATOR '\n') AS ext_doc, "
         f"COUNT(DISTINCT {v}) AS n_isi, SUM({v} IS NULL) AS n_kosong, "
         f"GROUP_CONCAT(DISTINCT {v} ORDER BY {v} SEPARATOR '\n') AS nilai, "
         f"GROUP_CONCAT(IF({v} IS NULL, h.no, NULL) ORDER BY h.no SEPARATOR ',') AS so_kosong "
@@ -1660,8 +1661,8 @@ def api_bermasalah():
     sql, params = _sql_cek(kategori), [merk_in(), merk_in(), kategori]
     q = a.get("q", "").strip()[:100]
     if q:
-        sql += "AND (x.project_code LIKE %s OR x.project_name LIKE %s OR x.customer LIKE %s OR x.nilai LIKE %s) "
-        params += [f"%{q}%"] * 4
+        sql += "AND (x.project_code LIKE %s OR x.project_name LIKE %s OR x.customer LIKE %s OR x.ext_doc LIKE %s OR x.nilai LIKE %s) "
+        params += [f"%{q}%"] * 5
     _siapkan_concat()
     total = db.query_one("SELECT COUNT(*) AS n FROM (" + sql + ") t", params)["n"]
     rows = db.query(
@@ -1673,6 +1674,7 @@ def api_bermasalah():
     if kode:
         for s in db.query(
             "SELECT h.project_code, h.no AS so_no, h.sell_to_customer_name AS customer, "
+            "h.external_document_no AS ext_doc, "
             "COALESCE(h.order_date, h.posting_date) AS tanggal, h.status, h.contract_amount AS kontrak, "
             + ", ".join(f"{_isi(c)} AS {k}" for k, (c, _) in CEK_KATEGORI.items())
             + " FROM bc_sales_header h WHERE h.brand IN %s AND h.missing_in_bc_since IS NULL "
@@ -1684,6 +1686,7 @@ def api_bermasalah():
     for r in rows:
         r["so"] = so.get(r["project_code"], [])
         r["customer"] = [c for c in (r.get("customer") or "").split("\n") if c]
+        r["ext_doc"] = [c for c in (r.get("ext_doc") or "").split("\n") if c]
         r["nilai"] = [c for c in (r.get("nilai") or "").split("\n") if c]
         r.pop("so_kosong", None)
     return jsonify(rows=rows, total=total, halaman=halaman, ukuran=UKURAN_CEK)
