@@ -24,7 +24,7 @@ function toast(t, batal) {
 const kosong = '<span class="badge b-red">Kosong</span>';
 const nilaiAtauKosong = v => (ada(v) ? esc(v) : kosong);
 const daftarChip = arr => (arr.length ? arr.map(v => `<span class="cek-chip">${esc(v)}</span>`).join('') : kosong);
-const ringkasCustomer = arr => {
+const ringkas = arr => {
   if (!arr.length) return STRIP;
   const lain = arr.length - 1;
   return `${esc(arr[0])}${lain ? ` <span class="muted small">+${lain}</span>` : ''}`;
@@ -51,13 +51,13 @@ function barisDetail(r) {
   const k = state.kat;
   const kolom = ['sales', 'arsitek', 'kontraktor'];
   return `
-    <tr class="detail-row" data-detail="${esc(r.project_code)}"><td colspan="8">
+    <tr class="detail-row" data-detail="${esc(r.project_code)}"><td colspan="9">
       <div class="detail-box">
         <div class="table-wrap"><table class="tbl">
-          <thead><tr><th>SO</th><th>Customer</th><th>Order Date</th><th>Status</th><th class="num">Kontrak</th>
+          <thead><tr><th>SO</th><th>Customer</th><th>Ext Doc No</th><th>Order Date</th><th>Status</th><th class="num">Kontrak</th>
             ${kolom.map(c => `<th class="${c === k ? 'cek-fokus' : ''}">${KAT[c].kolom}</th>`).join('')}</tr></thead>
           <tbody>${r.so.map(s => `
-            <tr><td><b>${esc(s.so_no)}</b></td><td class="wrap">${teks(s.customer)}</td><td>${tanggal(s.tanggal)}</td>
+            <tr><td><b>${esc(s.so_no)}</b></td><td class="wrap">${teks(s.customer)}</td><td>${teks(s.ext_doc)}</td><td>${tanggal(s.tanggal)}</td>
             <td>${teks(s.status)}</td><td class="num">${angka(s.kontrak)}</td>
             ${kolom.map(c => `<td class="${c === k ? 'cek-fokus' : ''}">${c === k ? nilaiAtauKosong(s[c]) : teks(s[c])}</td>`).join('')}</tr>`).join('')}
           </tbody>
@@ -73,7 +73,8 @@ function barisUtama(r) {
     <tr class="cek-row${buka ? ' buka' : ''}" data-kode="${esc(r.project_code)}" tabindex="0">
       <td><span class="so-no"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>${esc(r.project_code)}</span></td>
       <td class="wrap">${teks(r.project_name)}</td>
-      <td class="wrap">${ringkasCustomer(r.customer)}</td>
+      <td class="wrap">${ringkas(r.customer)}</td>
+      <td class="wrap">${ringkas(r.ext_doc)}</td>
       <td class="num">${fmtAngka.format(r.n_so)}</td>
       <td>${masalah(r)}</td>
       <td class="wrap cek-isi">${isiKat}</td>
@@ -97,7 +98,7 @@ function render() {
   }
   $('tbl-cek').innerHTML = `
     <thead><tr>
-      <th>Kode Project</th><th>Nama Project</th><th>Customer</th><th class="num">SO</th><th>Isu</th>
+      <th>Kode Project</th><th>Nama Project</th><th>Customer</th><th>Ext Doc No</th><th class="num">SO</th><th>Isu</th>
       <th>${KAT[state.kat].kolom}</th><th>SO Terakhir</th><th></th>
     </tr></thead>
     <tbody>${rows.map(barisUtama).join('')}</tbody>`;
