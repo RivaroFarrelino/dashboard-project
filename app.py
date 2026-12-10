@@ -585,7 +585,7 @@ def api_omzet():
     events = db.query(
         "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai, h.sell_to_customer_name AS customer, h.project_code, "
         "h.project_name, h.contract_amount AS kontrak, COALESCE(m.sales, h.sales_dim5) AS sales, h.arsitek_dim7 AS arsitek, "
-        "h.kontraktor_dim8 AS kontraktor, h.pmsm_dim6 AS pmsm "
+        "h.kontraktor_dim8 AS kontraktor, h.pmsm_dim6 AS pmsm, h.sell_to_city AS kota "
         "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no LEFT JOIN app_so_sales_omzet m ON m.so_no = o.so_no "
         "WHERE h.brand IN %s" + filter_sales + " AND o.so_no IN (SELECT x.so_no FROM v_omzet x WHERE x.tanggal BETWEEN %s AND %s) "
         "ORDER BY o.so_no, o.omzet_ke",
@@ -596,7 +596,7 @@ def api_omzet():
         so = per_so.setdefault(e["so_no"], {
             key: e[key] for key in (
                 "so_no", "customer", "project_code", "project_name", "kontrak",
-                "sales", "arsitek", "kontraktor", "pmsm")
+                "sales", "arsitek", "kontraktor", "pmsm", "kota")
         })
         so.setdefault("omzet", []).append(
             {"ke": e["omzet_ke"], "tanggal": e["tanggal"], "bulan": e["bulan"], "nilai": e["nilai"],
