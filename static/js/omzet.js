@@ -119,6 +119,7 @@ async function muat(seriBaru = false) {
     state.sales_list = data.sales;
     state.satuBulan = data.satu_bulan;
     renderKpiDetail();
+    renderKota();
     renderTabel();
     renderPerubahan();
   } catch (e) {
@@ -241,6 +242,70 @@ function renderChart() {
       const [d, s2] = rentangBulan(g.dataset.bulan);
       setRentang(d, s2);
     });
+  });
+}
+
+function renderKota() {
+  const el = $('chart-kota');
+  const per = new Map();
+  barisBaru('').forEach(r => {
+    const nilai = nilaiDiakui(r);
+    if (!nilai) return;
+    const kota = String(r.kota || '').trim().toUpperCase() || 'TANPA KOTA';
+    const x = per.get(kota) || { kota, nilai: 0, so: 0 };
+    x.nilai += nilai;
+    x.so += 1;
+    per.set(kota, x);
+  });
+  const semua = [...per.values()].sort((a, b) => b.nilai - a.nilai);
+  const seri = semua.slice(0, 10);
+  const total = semua.reduce((a, s) => a + s.nilai, 0);
+  $('kota-sub').textContent = semua.length > 10 ? `10 dari ${semua.length} kota` : '';
+  if (!seri.length) {
+    el.innerHTML = `<div class="loading">Belum ada omzet di ${esc(labelPeriode())}.</div>`;
+    return;
+  }
+  const W = 480, H = 280, padL = 72, padR = 6, padT = 12, padB = 74;
+  const maks = Math.max(...seri.map(s => s.nilai), 1);
+  const skala = v => padT + (maks - v) / maks * (H - padT - padB);
+  const y0 = skala(0);
+  const lebarSlot = (W - padL - padR) / Math.max(seri.length, 5);
+  const lebarBar = Math.min(26, lebarSlot - 8);
+  let grid = '';
+  for (let i = 0; i <= 4; i++) {
+    const v = maks / 4 * i;
+    const y = skala(v);
+    grid += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" class="grid"/>`;
+    grid += `<text x="${padL - 6}" y="${y + 4}" class="axis" text-anchor="end">${ringkasSumbu(v).replace('Rp ', '')}</text>`;
+  }
+  const potong = t => (t.length > 13 ? `${t.slice(0, 12)}…` : t);
+  const bars = seri.map((s, i) => {
+    const x = padL + i * lebarSlot + (lebarSlot - lebarBar) / 2;
+    const y = skala(s.nilai);
+    const h = Math.max(y0 - y, 2);
+    const r = Math.min(4, lebarBar / 2, h);
+    const path = `M${x},${y0} V${y0 - h + r} Q${x},${y0 - h} ${x + r},${y0 - h} H${x + lebarBar - r} Q${x + lebarBar},${y0 - h} ${x + lebarBar},${y0 - h + r} V${y0} Z`;
+    const cx = x + lebarBar / 2;
+    return `<g class="bar-g aktif" data-i="${i}">
+      <rect x="${padL + i * lebarSlot}" y="${padT}" width="${lebarSlot}" height="${H - padT - padB}" class="hit"/>
+      <path d="${path}" class="bar"/>
+      <text x="${cx}" y="${y0 + 12}" class="axis" text-anchor="end" transform="rotate(-40 ${cx} ${y0 + 12})">${esc(potong(s.kota))}</text>
+    </g>`;
+  }).join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik kota penjualan">${grid}<line x1="${padL}" x2="${W - padR}" y1="${y0}" y2="${y0}" class="base"/>${bars}</svg><div class="tip" hidden></div>`;
+  const tip = el.querySelector('.tip');
+  el.querySelectorAll('.bar-g').forEach(g => {
+    const s = seri[Number(g.dataset.i)];
+    g.addEventListener('mousemove', e => {
+      const box = el.getBoundingClientRect();
+      const pct = total ? (s.nilai / total * 100).toFixed(1).replace('.', ',') : '0';
+      tip.innerHTML = `<b>${esc(s.kota)}</b><br>${fmtAngka.format(s.nilai)} · ${pct}%<br>${s.so} SO`;
+      tip.hidden = false;
+      const x = Math.min(e.clientX - box.left + 12, box.width - tip.offsetWidth - 4);
+      tip.style.left = `${Math.max(4, x)}px`;
+      tip.style.top = `${e.clientY - box.top - 60}px`;
+    });
+    g.addEventListener('mouseleave', () => { tip.hidden = true; });
   });
 }
 
