@@ -606,7 +606,7 @@ def api_omzet():
         periode = [o for o in r["omzet"] if o["masuk"]]
         r["omzet_periode"] = sum(float(o["nilai"] or 0) for o in periode)
         r["tanggal_periode"] = min(o["tanggal"] for o in periode)
-    rows.sort(key=lambda r: (r["tanggal_periode"], r["so_no"]))
+    rows.sort(key=lambda r: (r["tanggal_periode"], r["so_no"]), reverse=True)
     if rows:
         so_list = [r["so_no"] for r in rows]
         info = {}
