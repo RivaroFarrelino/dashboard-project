@@ -24,7 +24,7 @@ function toast(t, batal) {
 const kosong = '<span class="badge b-red">Kosong</span>';
 const nilaiAtauKosong = v => (ada(v) ? esc(v) : kosong);
 const daftarChip = arr => (arr.length ? arr.map(v => `<span class="cek-chip">${esc(v)}</span>`).join('') : kosong);
-const ringkas = arr => {
+const ringkasDaftar = arr => {
   if (!arr.length) return STRIP;
   const lain = arr.length - 1;
   return `${esc(arr[0])}${lain ? ` <span class="muted small">+${lain}</span>` : ''}`;
@@ -73,8 +73,8 @@ function barisUtama(r) {
     <tr class="cek-row${buka ? ' buka' : ''}" data-kode="${esc(r.project_code)}" tabindex="0">
       <td><span class="so-no"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>${esc(r.project_code)}</span></td>
       <td class="wrap">${teks(r.project_name)}</td>
-      <td class="wrap">${ringkas(r.customer)}</td>
-      <td class="wrap">${ringkas(r.ext_doc)}</td>
+      <td class="wrap">${ringkasDaftar(r.customer)}</td>
+      <td class="wrap">${ringkasDaftar(r.ext_doc)}</td>
       <td class="num">${fmtAngka.format(r.n_so)}</td>
       <td>${masalah(r)}</td>
       <td class="wrap cek-isi">${isiKat}</td>
