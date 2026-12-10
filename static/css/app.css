@@ -266,7 +266,10 @@ tr.redup td { color: var(--muted); }
 }
 .grid-2 { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; }
 .grid-2 > .card { margin-bottom: 16px; min-width: 0; }
+.grid-2.om-tiga { grid-template-columns: 5fr 4fr 4fr; }
+.chart-kota .bar-g { cursor: default; }
 .chart { position: relative; }
+@media (max-width: 1400px) { .grid-2.om-tiga { grid-template-columns: 1fr 1fr; } .grid-2.om-tiga > #os-omzet { grid-column: 1 / -1; } }
 .chart svg { width: 100%; height: auto; display: block; fill: none; stroke: none; stroke-width: 0; }
 .chart .grid { stroke: var(--border); stroke-width: 1; }
 .chart .base { stroke: #c9ccd8; stroke-width: 1; }
@@ -335,7 +338,7 @@ tr.redup td { color: var(--muted); }
   .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mini-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .kpi-grid.kpi-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .grid-2 { grid-template-columns: 1fr; }
+  .grid-2, .grid-2.om-tiga { grid-template-columns: 1fr; }
 }
 @media (max-width: 860px) {
   .layout { flex-direction: column; }
