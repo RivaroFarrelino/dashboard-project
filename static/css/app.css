@@ -1099,7 +1099,7 @@ button.km-status.sudah:hover::before { background: var(--red); }
 .st-proj.st-1 { color: var(--amber, #b7791f); }
 .st-proj.st-2 { color: var(--green); }
 .peran-sales .cek, .peran-sales .cek-area, .peran-sales #s-aksi, .peran-sales #p-aksi, .peran-sales #p-cek,
-.peran-sales #om-closing, .peran-sales #m-sales-foot, .peran-sales #p-adjust, .peran-sales [data-konfirmasi],
+.peran-sales #om-closing, .peran-sales #m-sales-foot, .peran-sales #p-adjust,
 .peran-sales [data-koreksi], .peran-sales [data-hapus-bayar], .peran-sales #kb-tambah, .peran-sales .bm-batal { display: none !important; }
 .peran-sales .km-status { pointer-events: none; }
 .km-plus { color: var(--green); font-weight: 600; }
