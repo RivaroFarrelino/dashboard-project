@@ -1735,11 +1735,16 @@ def api_bermasalah_export():
             baris.append([s["project_code"], p["project_name"], s["no"], s["sell_to_customer_name"], s["external_document_no"],
                           s["tanggal"].isoformat() if s["tanggal"] else "", s["status"], s["contract_amount"],
                           s["sales"], s["arsitek"], s["kontraktor"], isu])
+    pink, ke, akhir = [], 0, None
+    for b in baris:
+        if b[0] != akhir:
+            ke, akhir = ke + 1, b[0]
+        pink.append(ke % 2 == 0)
     nama = {"sales": "Sales", "arsitek": "Arsitek", "kontraktor": "Kontraktor"}[kategori]
     kolom = ["Kode Project", "Nama Project", "SO", "Customer", "Ext Doc No", "Order Date", "Status", "Kontrak",
              "Sales", "Arsitek", "Kontraktor", "Isu"]
     log.info("Export data bermasalah %s %s baris oleh %s", kategori, len(baris), g.user["username"])
-    return _kirim_xlsx([{"nama": f"Bermasalah {nama}", "kolom": kolom, "baris": baris}],
+    return _kirim_xlsx([{"nama": f"Bermasalah {nama}", "kolom": kolom, "baris": baris, "pink": pink}],
                        f"Data Bermasalah {nama} {date.today().isoformat()}")
 
 
@@ -2287,7 +2292,7 @@ def _sel_xlsx(ref, v, gaya=0):
         angka_ = float(v)
         if math.isfinite(angka_):
             bulat = angka_.is_integer()
-            gaya_n = 3 if gaya == 1 else (2 if bulat else 4)
+            gaya_n = 3 if gaya == 1 else (6 if gaya == 5 and bulat else 7 if gaya == 5 else 2 if bulat else 4)
             return f'<c r="{ref}" s="{gaya_n}"><v>{int(angka_) if bulat else repr(angka_)}</v></c>'
     teks_ = POLA_XML_BURUK.sub("", str(v))[:32000]
     return f'<c r="{ref}" t="inlineStr"{_gaya_attr(gaya)}><is><t xml:space="preserve">{xml_esc(teks_)}</t></is></c>'
@@ -2318,9 +2323,11 @@ def _xlsx(sheets):
         xml.append("<sheetData>")
         xml.append('<row r="1">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}1", k, 1) for j, k in enumerate(kolom)) + "</row>")
         r = 1
-        for b in baris:
+        pink = sh.get("pink") or []
+        for n, b in enumerate(baris):
             r += 1
-            xml.append(f'<row r="{r}">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}{r}", v) for j, v in enumerate(list(b)[:len(kolom)])) + "</row>")
+            gy = 5 if n < len(pink) and pink[n] else 0
+            xml.append(f'<row r="{r}">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}{r}", v, gy) for j, v in enumerate(list(b)[:len(kolom)])) + "</row>")
         if total:
             r += 1
             xml.append(f'<row r="{r}">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}{r}", v, 1) for j, v in enumerate(list(total)[:len(kolom)])) + "</row>")
@@ -2355,15 +2362,19 @@ def _xlsx(sheets):
                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
                    '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.##"/></numFmts>'
                    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-                   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
-                   '<fill><patternFill patternType="solid"><fgColor rgb="FFEEF0F4"/><bgColor indexed="64"/></patternFill></fill></fills>'
+                   '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+                   '<fill><patternFill patternType="solid"><fgColor rgb="FFEEF0F4"/><bgColor indexed="64"/></patternFill></fill>'
+                   '<fill><patternFill patternType="solid"><fgColor rgb="FFFDE2E7"/><bgColor indexed="64"/></patternFill></fill></fills>'
                    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
                    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-                   '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+                   '<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
                    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
                    '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
                    '<xf numFmtId="3" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>'
-                   '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+                   '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+                   '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
+                   '<xf numFmtId="3" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>'
+                   '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/></cellXfs>'
                    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
         for i, (_, xml) in enumerate(lembar, 1):
             z.writestr(f"xl/worksheets/sheet{i}.xml", xml)
