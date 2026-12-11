@@ -124,6 +124,7 @@ async function muatJumlah() {
 async function muat() {
   const no = ++state.urut;
   const p = new URLSearchParams({ kategori: state.kat, q: $('f-cari').value.trim(), halaman: state.halaman });
+  $('btn-unduh').href = `/api/data-bermasalah/export?${new URLSearchParams({ kategori: state.kat, q: $('f-cari').value.trim() })}`;
   tampilPesan('');
   $('tbl-cek').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
   try {
