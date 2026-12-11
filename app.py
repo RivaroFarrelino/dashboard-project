@@ -1593,8 +1593,8 @@ def api_proforma_ubah(pid):
 
 CEK_KATEGORI = {
     "sales": ("sales_dim5", "x.n_isi <> 1"),
-    "arsitek": ("arsitek_dim7", "x.n_kosong > 0"),
-    "kontraktor": ("kontraktor_dim8", "x.n_kosong > 0"),
+    "arsitek": ("arsitek_dim7", "x.n_kosong > 0 OR x.n_isi > 1"),
+    "kontraktor": ("kontraktor_dim8", "x.n_kosong > 0 OR x.n_isi > 1"),
 }
 UKURAN_CEK = 50
 
@@ -1607,7 +1607,8 @@ def _sql_cek(kategori, satu_project=False):
     kolom, kondisi = CEK_KATEGORI[kategori]
     v = _isi(kolom)
     cust = "NULLIF(TRIM(h.sell_to_customer_name), '')"
-    sidik = "MD5(COALESCE(x.nilai, ''))" if kategori == "sales" else "MD5(COALESCE(x.so_kosong, ''))"
+    sidik = ("MD5(COALESCE(x.nilai, ''))" if kategori == "sales" else
+             "IF(x.n_isi > 1, MD5(CONCAT_WS('|', x.nilai, x.so_kosong)), MD5(COALESCE(x.so_kosong, '')))")
     dalam = (
         "SELECT h.project_code, MAX(h.project_name) AS project_name, COUNT(*) AS n_so, "
         "MAX(COALESCE(h.order_date, h.posting_date)) AS tgl_akhir, "
@@ -1728,8 +1729,8 @@ def api_bermasalah_export():
             p = proj[s["project_code"]]
             if s["isi"] is None:
                 isu = "Kosong"
-            elif kategori == "sales" and p["n_isi"] > 1:
-                isu = f"{p['n_isi']} sales"
+            elif p["n_isi"] > 1:
+                isu = f"{p['n_isi']} {kategori}"
             else:
                 continue
             baris.append([s["project_code"], p["project_name"], s["no"], s["sell_to_customer_name"], s["external_document_no"],
@@ -1762,7 +1763,7 @@ def api_bermasalah_konfirmasi():
         return jsonify(ok=True, pesan=f"{kode} sudah beres")
     if row["sidik"] != sidik:
         return jsonify(pesan=f"Data {kode} berubah, dimuat ulang"), 409
-    isi = (row.get("nilai") if kategori == "sales" else row.get("so_kosong")) or ""
+    isi = (row.get("nilai") if kategori == "sales" or row["n_isi"] > 1 else row.get("so_kosong")) or ""
     oleh = g.user["username"]
     brand = (db.query_one("SELECT brand FROM bc_sales_header WHERE project_code = %s AND brand IN %s LIMIT 1",
                           (kode, merk_in())) or {}).get("brand") or merk()
