@@ -31,19 +31,22 @@ const ringkasDaftar = arr => {
 };
 
 function masalah(r) {
+  const nama = KAT[state.kat].kolom.toLowerCase();
   if (state.kat === 'sales') {
     return r.n_isi > 1
-      ? `<span class="badge b-amber">${r.n_isi} sales</span>`
+      ? `<span class="badge b-amber">${r.n_isi} ${nama}</span>`
       : '<span class="badge b-red">Kosong</span>';
   }
-  return `<span class="badge b-red">${r.n_kosong}/${r.n_so} kosong</span>`;
+  return [r.n_isi > 1 ? `<span class="badge b-amber">${r.n_isi} ${nama}</span>` : '',
+    r.n_kosong > 0 ? `<span class="badge b-red">${r.n_kosong}/${r.n_so} kosong</span>` : ''].filter(Boolean).join(' ');
 }
 
-function salesPerSo(r) {
+function isiPerSo(r) {
+  const k = state.kat;
   const hit = {};
-  r.so.forEach(s => { if (ada(s.sales)) hit[s.sales] = (hit[s.sales] || 0) + 1; });
+  r.so.forEach(s => { if (ada(s[k])) hit[s[k]] = (hit[s[k]] || 0) + 1; });
   const isi = Object.entries(hit).map(([n, j]) => `<span class="cek-chip">${esc(n)}<i>${j} SO</i></span>`).join('');
-  const nol = r.so.filter(s => !ada(s.sales)).length;
+  const nol = r.so.filter(s => !ada(s[k])).length;
   return (isi || '') + (nol && isi ? `<span class="cek-chip cek-chip-kosong">Kosong<i>${nol} SO</i></span>` : '') || kosong;
 }
 
@@ -68,7 +71,7 @@ function barisDetail(r) {
 
 function barisUtama(r) {
   const buka = state.buka.has(r.project_code);
-  const isiKat = state.kat === 'sales' ? salesPerSo(r) : daftarChip(r.nilai);
+  const isiKat = state.kat === 'sales' || r.n_isi > 1 ? isiPerSo(r) : daftarChip(r.nilai);
   return `
     <tr class="cek-row${buka ? ' buka' : ''}" data-kode="${esc(r.project_code)}" tabindex="0">
       <td><span class="so-no"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>${esc(r.project_code)}</span></td>
