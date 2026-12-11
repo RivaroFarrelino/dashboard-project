@@ -19,7 +19,7 @@ log = logging.getLogger("dashboard.auth")
 PERAN = {"ADMIN": "Admin", "FINANCE": "Finance", "SALES": "Sales"}
 SALES_POST = {"/logout", "/akun/password", "/api/brand", "/api/export/xlsx",
                "/api/data-bermasalah/konfirmasi", "/api/data-bermasalah/batal"}
-SALES_TOLAK = ("/penagihan-fg", "/proforma-fg", "/perubahan-data", "/data-sales", "/pengguna", "/komisi", "/api/penagihan",
+SALES_TOLAK = ("/penagihan-fg", "/ots-piutang", "/proforma-fg", "/perubahan-data", "/data-sales", "/pengguna", "/komisi", "/api/penagihan",
                "/api/proforma", "/api/data-sales", "/api/pengguna", "/api/komisi", "/api/perubahan/kalender",
                "/api/perubahan/sales")
 MAKS_GAGAL_USER = 5
