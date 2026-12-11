@@ -258,7 +258,7 @@ SQL_DAFTAR = (
     "SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) AS sisa_ots, "
     "MAX(" + TGL_SO + ") AS so_terakhir, "
     "CASE WHEN SUM(COALESCE(c.paid, 0)) <= 0 THEN 0 "
-    "WHEN SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 THEN 2 ELSE 1 END AS status "
+    "WHEN SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1 THEN 2 ELSE 1 END AS status "
     "FROM bc_sales_header h "
     "LEFT JOIN app_calc_so c ON c.so_no = h.no "
     "LEFT JOIN (SELECT so_no, SUM(nilai_bersih) AS inv FROM app_psi_link "
@@ -269,8 +269,8 @@ SQL_DAFTAR = (
 HAVING_STATUS = {
     "status": {
         "belum": "SUM(COALESCE(c.paid, 0)) <= 0",
-        "progress": "SUM(COALESCE(c.paid, 0)) > 0 AND NOT (SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0)",
-        "selesai": "SUM(COALESCE(c.paid, 0)) > 0 AND SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0",
+        "progress": "SUM(COALESCE(c.paid, 0)) > 0 AND NOT (SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1)",
+        "selesai": "SUM(COALESCE(c.paid, 0)) > 0 AND SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1",
     },
     "bayar": {
         "belum": "SUM(COALESCE(c.paid, 0)) <= 0",
