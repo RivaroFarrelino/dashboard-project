@@ -1632,6 +1632,11 @@ def _siapkan_concat():
     db.query("SET SESSION group_concat_max_len = 1000000")
 
 
+@app.get("/ots-piutang")
+def page_ots_piutang():
+    return render_template("ots_piutang.html", active="ots_piutang")
+
+
 @app.get("/data-bermasalah")
 def page_bermasalah():
     return render_template("bermasalah.html", active="bermasalah")
@@ -1690,6 +1695,52 @@ def api_bermasalah():
         r["nilai"] = [c for c in (r.get("nilai") or "").split("\n") if c]
         r.pop("so_kosong", None)
     return jsonify(rows=rows, total=total, halaman=halaman, ukuran=UKURAN_CEK)
+
+
+@app.get("/api/data-bermasalah/export")
+def api_bermasalah_export():
+    a = request.args
+    kategori = a.get("kategori", "sales")
+    if kategori not in CEK_KATEGORI:
+        return jsonify(pesan="Kategori tidak dikenal."), 400
+    kolom_kat = CEK_KATEGORI[kategori][0]
+    sql, params = _sql_cek(kategori), [merk_in(), merk_in(), kategori]
+    q = a.get("q", "").strip()[:100]
+    if q:
+        sql += "AND (x.project_code LIKE %s OR x.project_name LIKE %s OR x.customer LIKE %s OR x.ext_doc LIKE %s OR x.nilai LIKE %s) "
+        params += [f"%{q}%"] * 5
+    _siapkan_concat()
+    proj = {r["project_code"]: r for r in db.query(sql + "ORDER BY x.tgl_akhir DESC, x.project_code LIMIT 10000", params)}
+    baris = []
+    kode = list(proj)
+    for i in range(0, len(kode), 500):
+        potong = kode[i:i + 500]
+        for s in db.query(
+            "SELECT h.project_code, h.no, h.sell_to_customer_name, h.external_document_no, "
+            "COALESCE(h.order_date, h.posting_date) AS tanggal, h.status, h.contract_amount, "
+            f"{_isi('sales_dim5')} AS sales, {_isi('arsitek_dim7')} AS arsitek, {_isi('kontraktor_dim8')} AS kontraktor, "
+            f"{_isi(kolom_kat)} AS isi "
+            "FROM bc_sales_header h WHERE h.brand IN %s AND h.missing_in_bc_since IS NULL "
+            "AND h.project_code IN (" + ", ".join(["%s"] * len(potong)) + ") "
+            "ORDER BY h.project_code, tanggal DESC, h.no",
+            [merk_in()] + potong,
+        ):
+            p = proj[s["project_code"]]
+            if s["isi"] is None:
+                isu = "Kosong"
+            elif kategori == "sales" and p["n_isi"] > 1:
+                isu = f"{p['n_isi']} sales"
+            else:
+                continue
+            baris.append([s["project_code"], p["project_name"], s["no"], s["sell_to_customer_name"], s["external_document_no"],
+                          s["tanggal"].isoformat() if s["tanggal"] else "", s["status"], s["contract_amount"],
+                          s["sales"], s["arsitek"], s["kontraktor"], isu])
+    nama = {"sales": "Sales", "arsitek": "Arsitek", "kontraktor": "Kontraktor"}[kategori]
+    kolom = ["Kode Project", "Nama Project", "SO", "Customer", "Ext Doc No", "Order Date", "Status", "Kontrak",
+             "Sales", "Arsitek", "Kontraktor", "Isu"]
+    log.info("Export data bermasalah %s %s baris oleh %s", kategori, len(baris), g.user["username"])
+    return _kirim_xlsx([{"nama": f"Bermasalah {nama}", "kolom": kolom, "baris": baris}],
+                       f"Data Bermasalah {nama} {date.today().isoformat()}")
 
 
 @app.post("/api/data-bermasalah/konfirmasi")
