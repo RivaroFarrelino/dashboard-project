@@ -4,5 +4,54 @@
   <h1>OTS Piutang</h1>
 </header>
 
-<div class="card"></div>
+<section id="pesan" class="alert" hidden></section>
+
+<div class="ots-kpi">
+  <div class="card ots-hero">
+    <div class="kpi-label">Total outstanding</div>
+    <div class="ots-hero-nilai" id="k-ots">–</div>
+    <div class="ots-hero-bar"><span id="k-ots-bar"></span></div>
+    <div class="ots-hero-sub"><span id="k-cash"></span><span id="k-nilai"></span></div>
+  </div>
+  <div class="card kpi"><div class="kpi-label">Proforma</div><div class="kpi-value" id="k-pi">–</div><div class="kpi-sub" id="k-pi-sub"></div></div>
+  <div class="card kpi"><div class="kpi-label">Lewat jatuh tempo</div><div class="kpi-value ots-merah" id="k-telat">–</div><div class="kpi-sub" id="k-telat-sub"></div></div>
+</div>
+
+<div class="ots-grid">
+  <div class="card">
+    <div class="card-head"><h3>Umur piutang</h3><span class="muted small">dari due date</span></div>
+    <div class="ots-aging" id="aging"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>Outstanding per bulan proforma</h3><span class="muted small" id="tren-sub"></span></div>
+    <div class="chart" id="chart-tren"></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head ots-head">
+    <div class="segmen" id="f-by" role="tablist">
+      <button data-v="customer" class="aktif">Customer</button>
+      <button data-v="so">Nomor SO</button>
+      <button data-v="project">Project</button>
+    </div>
+    <div class="search search-sm">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="f-cari" type="search" autocomplete="off" placeholder="Cari customer, SO, project, proforma">
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="tbl tbl-ots" id="tbl-ots"></table>
+  </div>
+  <div class="pager">
+    <span class="muted small" id="info-halaman"></span>
+    <div class="toolbar">
+      <button class="btn-sm" id="btn-prev">‹ Sebelumnya</button>
+      <button class="btn-sm" id="btn-next">Berikutnya ›</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/ots_piutang.js', v=aset_v) }}"></script>
 {% endblock %}
