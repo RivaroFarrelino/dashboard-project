@@ -1754,23 +1754,7 @@ def api_ots_piutang():
     for k, label in OTS_AGING:
         isi = [r for r in semua if r["aging"] == k]
         aging.append({"kode": k, "label": label, "ots": sum(r["ots"] for r in isi), "n": len(isi)})
-    awal = date.today().replace(day=1)
-    bulan = []
-    for i in range(11, -1, -1):
-        y, m = awal.year, awal.month - i
-        while m <= 0:
-            y, m = y - 1, m + 12
-        bulan.append(f"{y}-{m:02d}")
-    tren = {b: {"bulan": b, "ots": 0.0, "n": 0} for b in bulan}
-    lama = {"ots": 0.0, "n": 0}
-    for r in semua:
-        b = r["posting_date"].strftime("%Y-%m") if r["posting_date"] else None
-        x = tren.get(b) if b else None
-        if x is None:
-            x = lama if not b or b < bulan[0] else None
-        if x is not None:
-            x["ots"] += r["ots"]
-            x["n"] += 1
+    tren, lama = _tren_ots(semua, None)
     q = a.get("q", "").strip()[:100]
     dipakai = [r for r in semua if _cocok_ots(r, q)] if q else semua
     grup = {}
@@ -1803,9 +1787,43 @@ def api_ots_piutang():
     rows.sort(key=kunci_urut, reverse=not naik)
     ukuran = 50
     total = len(rows)
-    return jsonify(ringkas=ringkas, aging=aging, tren=list(tren.values()), tren_lama=lama, by=by, total=total,
+    return jsonify(ringkas=ringkas, aging=aging, tren=tren, tren_lama=lama, by=by, total=total,
                    total_ots=sum(x["ots"] for x in rows), halaman=halaman, ukuran=ukuran,
                    rows=rows[(halaman - 1) * ukuran: halaman * ukuran])
+
+
+def _tren_ots(semua, tahun):
+    if tahun:
+        bulan = [f"{tahun}-{m:02d}" for m in range(1, 13)]
+    else:
+        awal = date.today().replace(day=1)
+        bulan = []
+        for i in range(11, -1, -1):
+            y, m = awal.year, awal.month - i
+            while m <= 0:
+                y, m = y - 1, m + 12
+            bulan.append(f"{y}-{m:02d}")
+    tren = {b: {"bulan": b, "ots": 0.0, "n": 0} for b in bulan}
+    lama = {"ots": 0.0, "n": 0}
+    for r in semua:
+        b = r["posting_date"].strftime("%Y-%m") if r["posting_date"] else None
+        x = tren.get(b) if b else None
+        if x is None and (not b or b < bulan[0]):
+            x = lama
+        if x is not None:
+            x["ots"] += r["ots"]
+            x["n"] += 1
+    return list(tren.values()), lama
+
+
+@app.get("/api/ots-piutang/tren")
+def api_ots_piutang_tren():
+    semua = _data_ots()
+    tahun_ada = sorted({r["posting_date"].year for r in semua if r["posting_date"]}, reverse=True)
+    t = request.args.get("tahun", "")
+    tahun = int(t) if t.isdigit() and int(t) in tahun_ada else None
+    tren, lama = _tren_ots(semua, tahun)
+    return jsonify(tren=tren, tren_lama=lama, tahun=tahun, daftar_tahun=tahun_ada)
 
 
 @app.get("/api/ots-piutang/detail")
