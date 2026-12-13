@@ -28,7 +28,7 @@
     <div class="login-kartu">
       <img class="login-mark" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="">
       <h1>Masuk ke akun Anda</h1>
-      <p class="muted login-sub">Gunakan akun yang diberikan admin dashboard.</p>
+      <p class="muted login-sub">Gunakan akun yang diberikan admin.</p>
 
       {% with pesan_flash = get_flashed_messages(with_categories=true) %}
       {% for kategori, isi in pesan_flash %}
