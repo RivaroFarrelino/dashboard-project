@@ -253,12 +253,12 @@ SQL_DAFTAR = (
     "GROUP_CONCAT(DISTINCT h.sales_dim5 ORDER BY h.sales_dim5 SEPARATOR ', ') AS sales, "
     "COUNT(*) AS jml_so, SUM(h.contract_amount) AS kontrak, SUM(COALESCE(c.paid, 0)) AS paid, "
     "IF(SUM(h.contract_amount) > 0, SUM(COALESCE(c.paid, 0)) / SUM(h.contract_amount) * 100, NULL) AS pct_paid, "
-    "IF(SUM(COALESCE(c.qty_fg, 0)) > 0, SUM(COALESCE(c.qty_fg_finish, 0)) / SUM(c.qty_fg) * 100, NULL) AS pct_fg, "
+    "IF(SUM(COALESCE(c.qty_fg, 0)) > 0, SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) / SUM(c.qty_fg) * 100, NULL) AS pct_fg, "
     "IF(SUM(COALESCE(c.qty_item, 0)) > 0, SUM(COALESCE(c.qty_ship, 0)) / SUM(c.qty_item) * 100, NULL) AS pct_ship, "
     "SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) AS sisa_ots, "
     "MAX(" + TGL_SO + ") AS so_terakhir, "
     "CASE WHEN SUM(COALESCE(c.paid, 0)) <= 0 THEN 0 "
-    "WHEN SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) > 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) >= SUM(COALESCE(c.qty_fg, 0)) AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1 THEN 2 ELSE 1 END AS status "
+    "WHEN SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) > 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) >= SUM(COALESCE(c.qty_fg, 0)) AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1 THEN 2 ELSE 1 END AS status "
     "FROM bc_sales_header h "
     "LEFT JOIN app_calc_so c ON c.so_no = h.no "
     "LEFT JOIN (SELECT so_no, SUM(nilai_bersih) AS inv FROM app_psi_link "
@@ -269,8 +269,8 @@ SQL_DAFTAR = (
 HAVING_STATUS = {
     "status": {
         "belum": "SUM(COALESCE(c.paid, 0)) <= 0",
-        "progress": "SUM(COALESCE(c.paid, 0)) > 0 AND NOT (SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) > 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) >= SUM(COALESCE(c.qty_fg, 0)) AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1)",
-        "selesai": "SUM(COALESCE(c.paid, 0)) > 0 AND SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) > 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) >= SUM(COALESCE(c.qty_fg, 0)) AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1",
+        "progress": "SUM(COALESCE(c.paid, 0)) > 0 AND NOT (SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) > 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) >= SUM(COALESCE(c.qty_fg, 0)) AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1)",
+        "selesai": "SUM(COALESCE(c.paid, 0)) > 0 AND SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) > 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) >= SUM(COALESCE(c.qty_fg, 0)) AND SUM(COALESCE(c.qty_ship, 0)) >= SUM(COALESCE(c.qty_item, 0)) AND SUM(h.contract_amount) - SUM(COALESCE(i.inv, 0)) < 1",
     },
     "bayar": {
         "belum": "SUM(COALESCE(c.paid, 0)) <= 0",
@@ -278,9 +278,9 @@ HAVING_STATUS = {
         "lunas": "SUM(h.contract_amount > 0) > 0 AND SUM(h.contract_amount > 0 AND c.lunas_date IS NULL) = 0",
     },
     "produksi": {
-        "belum": "SUM(COALESCE(c.qty_fg, 0)) > 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) = 0",
-        "sebagian": "SUM(COALESCE(c.qty_fg_finish, 0)) > 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) < SUM(COALESCE(c.qty_fg, 0))",
-        "selesai": "SUM(COALESCE(c.qty_fg, 0)) > 0 AND SUM(COALESCE(c.qty_fg_finish, 0)) >= SUM(COALESCE(c.qty_fg, 0))",
+        "belum": "SUM(COALESCE(c.qty_fg, 0)) > 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) = 0",
+        "sebagian": "SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) > 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) < SUM(COALESCE(c.qty_fg, 0))",
+        "selesai": "SUM(COALESCE(c.qty_fg, 0)) > 0 AND SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) >= SUM(COALESCE(c.qty_fg, 0))",
     },
     "kirim": {
         "belum": "SUM(COALESCE(c.qty_item, 0)) > 0 AND SUM(COALESCE(c.qty_ship, 0)) = 0",
@@ -436,7 +436,7 @@ def api_project(kode):
     kurs = _kurs_so(valas)
 
     qty = db.query_one(
-        "SELECT SUM(c.qty_fg) AS qty_fg, SUM(c.qty_fg_finish) AS qty_fg_finish, "
+        "SELECT SUM(c.qty_fg) AS qty_fg, SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) AS qty_fg_finish, "
         "SUM(c.qty_item) AS qty_item, SUM(c.qty_ship) AS qty_ship "
         "FROM app_calc_so c JOIN bc_sales_header h ON h.no = c.so_no "
         "WHERE h.brand IN %s AND h.project_code = %s",
@@ -450,6 +450,8 @@ def api_project(kode):
             "grup", "pct_komisi", "nilai_komisi", "grup_tim", "pct_tim", "nilai_tim",
             "tanggal_keluar_komisi", "bulan_komisi")}
         r["omzet"] = omzet.get(r["so_no"], [])
+        if r.get("pct_ship") is not None and float(r["pct_ship"]) >= 100 and r.get("pct_fg_finish") is not None:
+            r["pct_fg_finish"] = 100
         if r["so_no"] in valas:
             _ke_rupiah(r, kurs.get(r["so_no"]))
 
@@ -492,6 +494,9 @@ def api_so_lines(so_no):
         "FROM v_so_line WHERE so_no = %s ORDER BY line_no",
         (so_no,),
     )
+    for r in rows:
+        if r.get("is_fg") and r.get("pct_ship") is not None and float(r["pct_ship"]) >= 100:
+            r["pct_fg_finish"] = 100
     return jsonify(rows)
 
 
@@ -552,16 +557,34 @@ def _sales_arg(args):
     return args.get("sales", "").strip()[:50]
 
 
+def _bulan_buka_brand():
+    return {r["brand"]: _bulan_geser(r["bulan"], 1) for r in db.query(
+        "SELECT brand, MAX(bulan) AS bulan FROM app_omzet_closing WHERE brand IN %s GROUP BY brand", (merk_in(),))}
+
+
+def _tampil_omzet(brand, bln, buka):
+    b = buka.get(brand)
+    return not b or str(bln)[:7] <= b
+
+
 @app.get("/api/omzet/bulan")
 def api_omzet_bulan():
     sales = _sales_arg(request.args)
     rows = db.query(
-        "SELECT o.bulan, SUM(o.nilai) AS omzet, COUNT(*) AS jml "
+        "SELECT h.brand, o.bulan, SUM(o.nilai) AS omzet, COUNT(*) AS jml "
         "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no LEFT JOIN app_so_sales_omzet m ON m.so_no = o.so_no "
-        "WHERE h.brand IN %s" + (" AND COALESCE(m.sales, h.sales_dim5) = %s" if sales else "") + " GROUP BY o.bulan ORDER BY o.bulan",
+        "WHERE h.brand IN %s" + (" AND COALESCE(m.sales, h.sales_dim5) = %s" if sales else "") + " GROUP BY h.brand, o.bulan",
         (merk_in(), sales) if sales else (merk_in(),),
     )
-    return jsonify(rows)
+    buka = _bulan_buka_brand()
+    hasil = {}
+    for r in rows:
+        if not _tampil_omzet(r["brand"], r["bulan"], buka):
+            continue
+        x = hasil.setdefault(r["bulan"], {"bulan": r["bulan"], "omzet": 0, "jml": 0})
+        x["omzet"] += r["omzet"] or 0
+        x["jml"] += r["jml"] or 0
+    return jsonify(sorted(hasil.values(), key=lambda x: str(x["bulan"])))
 
 
 @app.get("/api/omzet")
@@ -583,7 +606,7 @@ def api_omzet():
     filter_sales = " AND COALESCE(m.sales, h.sales_dim5) = %s" if sales else ""
     p_sales = [sales] if sales else []
     events = db.query(
-        "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai, h.sell_to_customer_name AS customer, h.project_code, "
+        "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai, h.brand, h.sell_to_customer_name AS customer, h.project_code, "
         "h.project_name, h.contract_amount AS kontrak, COALESCE(m.sales, h.sales_dim5) AS sales, h.arsitek_dim7 AS arsitek, "
         "h.kontraktor_dim8 AS kontraktor, h.pmsm_dim6 AS pmsm, h.sell_to_city AS kota "
         "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no LEFT JOIN app_so_sales_omzet m ON m.so_no = o.so_no "
@@ -591,6 +614,8 @@ def api_omzet():
         "ORDER BY o.so_no, o.omzet_ke",
         [merk_in()] + p_sales + [dari, sampai],
     )
+    buka = _bulan_buka_brand()
+    events = [e for e in events if _tampil_omzet(e["brand"], e["bulan"], buka)]
     per_so = {}
     for e in events:
         so = per_so.setdefault(e["so_no"], {
@@ -601,7 +626,7 @@ def api_omzet():
         so.setdefault("omzet", []).append(
             {"ke": e["omzet_ke"], "tanggal": e["tanggal"], "bulan": e["bulan"], "nilai": e["nilai"],
              "masuk": dari <= e["tanggal"] <= sampai})
-    rows = list(per_so.values())
+    rows = [r for r in per_so.values() if any(o["masuk"] for o in r["omzet"])]
     for r in rows:
         periode = [o for o in r["omzet"] if o["masuk"]]
         r["omzet_periode"] = sum(float(o["nilai"] or 0) for o in periode)
@@ -864,6 +889,7 @@ def api_penagihan():
             "l.line_amount AS nilai, " + FPPP_NO + " AS fppp_no, " + FPPP_KODE + " AS fppp_kode, o.prod_order_no, "
             "g.qty_fg AS qty_output, g.tgl_fg AS tgl_output, f.tgl AS tgl_fppp, tr.tgl_tarik, i.kode_opening, i.kode_unit, "
             "h.external_document_no AS quo, h.project_code, h.project_name, "
+            "h.contract_amount AS kontrak, COALESCE(h.proforma_amount_created, 0) AS pi_total, "
             "h.sell_to_customer_name AS customer, h.payment_terms_code AS top, "
             "COALESCE(t.is_ticked, 0) AS is_ticked, " + PI_PENUH + " AS pi_penuh, f.n AS fppp_n, f.n_ok AS fppp_ok, "
             "t.nilai_tagih, t.updated_by, "
@@ -935,30 +961,41 @@ def api_penagihan_banding():
     return jsonify(r)
 
 
+FP3_MULAI = date(2026, 12, 1)
+
+
 @app.get("/api/penagihan/fp3")
 def api_penagihan_fp3():
-    dasar = request.args.get("bulan", "ini")
-    awal = date.today().replace(day=1)
-    if dasar == "tahun":
-        awal = awal.replace(month=1)
-        akhir = date(awal.year + 1, 1, 1)
-    else:
-        if dasar == "lalu":
-            awal = (awal - timedelta(days=1)).replace(day=1)
-        akhir = (awal + timedelta(days=32)).replace(day=1)
+    cutoff = request.args.get("cutoff", "")
+    ini = date.today().replace(day=1)
+    try:
+        awal = date(int(cutoff[:4]), int(cutoff[5:7]), 1) if re.fullmatch(r"\d{4}-\d{2}", cutoff) else ini
+    except ValueError:
+        awal = ini
+    awal = max(awal, FP3_MULAI)
+    akhir = (awal + timedelta(days=32)).replace(day=1)
     frm, where, params = _filter_penagihan(request.args)
     tagih = "(t.is_ticked = 1 OR " + PI_PENUH + ")"
+    tgl_tagih = (
+        "IF(" + tagih + ", COALESCE(IF(t.is_ticked = 1, DATE(t.updated_at), NULL), "
+        "(SELECT MAX(p.posting_date) FROM bc_proforma_header p WHERE p.nomor_so = l.document_no "
+        "AND p.missing_in_bc_since IS NULL), CURDATE()), NULL)"
+    )
     r = db.query_one(
-        "SELECT COUNT(DISTINCT l.document_no) AS jml_so, COUNT(DISTINCT l.document_no, " + FPPP_KODE + ") AS jml_fppp, "
-        "COUNT(*) AS jml, COALESCE(SUM(" + tagih + "), 0) AS jml_tagih, "
-        "COALESCE(SUM(l.line_amount), 0) AS nilai, COALESCE(SUM(IF(" + tagih + ", l.line_amount, 0)), 0) AS nilai_pi "
+        "SELECT COUNT(DISTINCT x.so_no) AS jml_so, COUNT(DISTINCT x.so_no, x.fk) AS jml_fppp, COUNT(*) AS jml, "
+        "COALESCE(SUM(x.tt < %s), 0) AS jml_tagih, COALESCE(SUM(x.tgl_fg < %s), 0) AS jml_bawaan, "
+        "COALESCE(SUM(x.nilai), 0) AS nilai, COALESCE(SUM(IF(x.tt < %s, x.nilai, 0)), 0) AS nilai_pi "
+        "FROM (SELECT l.document_no AS so_no, " + FPPP_KODE + " AS fk, l.line_amount AS nilai, g.tgl_fg, "
+        + tgl_tagih + " AS tt "
         + frm + where
-        + "AND i.item_type = 'Inventory' AND " + ITEM_SIAP + " AND g.tgl_fg >= %s AND g.tgl_fg < %s",
-        params + [awal, akhir],
+        + "AND i.item_type = 'Inventory' AND " + ITEM_SIAP + " AND g.tgl_fg >= %s AND g.tgl_fg < %s) x "
+        "WHERE x.tt IS NULL OR x.tt >= %s",
+        [akhir, awal, akhir] + params + [FP3_MULAI, akhir, awal],
     )
     r["nilai_belum"] = (r["nilai"] or 0) - (r["nilai_pi"] or 0)
-    r["bulan"] = dasar
-    app.logger.info("fp3 %s %s %s so=%s nilai=%s pi=%s", merk_in(), dasar, awal, r["jml_so"], r["nilai"], r["nilai_pi"])
+    r["cutoff"] = awal.strftime("%Y-%m")
+    app.logger.info("fp3 %s cutoff=%s so=%s item=%s tagih=%s bawaan=%s", merk_in(), r["cutoff"], r["jml_so"], r["jml"],
+                    r["jml_tagih"], r["jml_bawaan"])
     return jsonify(r)
 
 
@@ -1636,6 +1673,152 @@ def _siapkan_concat():
 @app.get("/ots-piutang")
 def page_ots_piutang():
     return render_template("ots_piutang.html", active="ots_piutang")
+
+
+SQL_OTS = (
+    "SELECT b.*, b.nilai - b.cash AS ots FROM ("
+    "SELECT h.no, h.nomor_so AS so_no, h.posting_date, h.due_date, h.proforma_type AS tipe, h.brand, "
+    "COALESCE(NULLIF(TRIM(h.sell_to_customer_name), ''), s.sell_to_customer_name) AS customer, "
+    "s.project_code, s.project_name, s.sales_dim5 AS sales, "
+    "COALESCE(pl.nilai, 0) * IF(h.kurs > 0, h.kurs, 1) AS nilai, "
+    "COALESCE(ci.cash, 0) + COALESCE(ni.n, 0) - COALESCE(nx.n, 0) AS cash "
+    "FROM bc_proforma_header h "
+    "LEFT JOIN bc_sales_header s ON s.no = h.nomor_so "
+    "LEFT JOIN (SELECT document_no, SUM(amount_ori) AS nilai, SUM(line_amount) AS la FROM bc_proforma_line GROUP BY document_no) pl "
+    "ON pl.document_no = h.no "
+    "LEFT JOIN (SELECT document_no, SUM(amount) AS cash FROM bc_cashier_in_line WHERE brand IN %s GROUP BY document_no) ci "
+    "ON ci.document_no = h.no "
+    "LEFT JOIN (SELECT target_pi, SUM(amount) AS n FROM app_nopay_alloc WHERE amount > 0 GROUP BY target_pi) ni ON ni.target_pi = h.no "
+    "LEFT JOIN (SELECT source_pi, SUM(amount) AS n FROM app_nopay_alloc WHERE amount > 0 GROUP BY source_pi) nx ON nx.source_pi = h.no "
+    "WHERE h.brand IN %s AND h.missing_in_bc_since IS NULL AND NOT (h.is_batal = 1 AND COALESCE(pl.la, 0) >= 0)"
+    ") b WHERE b.nilai > 0 AND b.nilai - b.cash > 1"
+)
+OTS_TTL = 60
+OTS_AGING = (("belum", "Belum jatuh tempo"), ("1_30", "1–30 hari"), ("31_60", "31–60 hari"),
+             ("61_90", "61–90 hari"), ("90", "> 90 hari"))
+OTS_BY = {
+    "customer": lambda r: r["customer"] or "(tanpa customer)",
+    "so": lambda r: r["so_no"] or "(tanpa SO)",
+    "project": lambda r: r["project_code"] or "(tanpa project)",
+}
+OTS_URUT = {"ots", "nilai", "pct", "telat", "nama", "n_pi"}
+_cache_ots = {}
+
+
+def _data_ots():
+    kunci = tuple(merk_in())
+    ada_ = _cache_ots.get(kunci)
+    if ada_ and time.monotonic() - ada_[0] < OTS_TTL:
+        return ada_[1]
+    mulai = time.monotonic()
+    rows = db.query(SQL_OTS, (merk_in(), merk_in()))
+    hari_ini = date.today()
+    for r in rows:
+        r["nilai"], r["cash"], r["ots"] = float(r["nilai"] or 0), float(r["cash"] or 0), float(r["ots"] or 0)
+        telat = (hari_ini - r["due_date"]).days if r["due_date"] else 0
+        r["telat"] = max(0, telat)
+        r["aging"] = ("belum" if telat <= 0 else "1_30" if telat <= 30 else "31_60" if telat <= 60
+                      else "61_90" if telat <= 90 else "90")
+    if len(_cache_ots) > 20:
+        _cache_ots.clear()
+    _cache_ots[kunci] = (time.monotonic(), rows)
+    log.info("ots piutang %s: %s proforma %.0fms", kunci, len(rows), (time.monotonic() - mulai) * 1000)
+    return rows
+
+
+def _cocok_ots(r, q):
+    q = q.lower()
+    return any(q in str(r.get(k) or "").lower() for k in ("no", "so_no", "customer", "project_code", "project_name", "sales"))
+
+
+@app.get("/api/ots-piutang")
+def api_ots_piutang():
+    a = request.args
+    by = a.get("by", "customer") if a.get("by") in OTS_BY else "customer"
+    urut = a.get("urut", "ots") if a.get("urut") in OTS_URUT else "ots"
+    naik = a.get("arah") == "asc"
+    try:
+        halaman = max(1, int(a.get("halaman", "1")))
+    except ValueError:
+        halaman = 1
+    semua = _data_ots()
+    total_ots = sum(r["ots"] for r in semua)
+    total_nilai = sum(r["nilai"] for r in semua)
+    ringkas = {
+        "ots": total_ots, "nilai": total_nilai, "cash": sum(r["cash"] for r in semua), "n_pi": len(semua),
+        "n_customer": len({OTS_BY["customer"](r) for r in semua}), "n_so": len({r["so_no"] for r in semua}),
+        "n_project": len({r["project_code"] for r in semua if r["project_code"]}),
+        "telat": sum(r["ots"] for r in semua if r["telat"] > 0), "n_telat": sum(1 for r in semua if r["telat"] > 0),
+    }
+    aging = []
+    for k, label in OTS_AGING:
+        isi = [r for r in semua if r["aging"] == k]
+        aging.append({"kode": k, "label": label, "ots": sum(r["ots"] for r in isi), "n": len(isi)})
+    awal = date.today().replace(day=1)
+    bulan = []
+    for i in range(11, -1, -1):
+        y, m = awal.year, awal.month - i
+        while m <= 0:
+            y, m = y - 1, m + 12
+        bulan.append(f"{y}-{m:02d}")
+    tren = {b: {"bulan": b, "ots": 0.0, "n": 0} for b in bulan}
+    lama = {"ots": 0.0, "n": 0}
+    for r in semua:
+        b = r["posting_date"].strftime("%Y-%m") if r["posting_date"] else None
+        x = tren.get(b) if b else None
+        if x is None:
+            x = lama if not b or b < bulan[0] else None
+        if x is not None:
+            x["ots"] += r["ots"]
+            x["n"] += 1
+    q = a.get("q", "").strip()[:100]
+    dipakai = [r for r in semua if _cocok_ots(r, q)] if q else semua
+    grup = {}
+    for r in dipakai:
+        k = OTS_BY[by](r)
+        x = grup.get(k)
+        if x is None:
+            x = grup[k] = {"kunci": k, "nama": k, "sub": "", "n_pi": 0, "nilai": 0.0, "cash": 0.0, "ots": 0.0,
+                           "telat": 0.0, "maks_telat": 0, "_set": set()}
+            if by == "so":
+                x["sub"] = " · ".join(v for v in (r["customer"], r["project_code"]) if v)
+            elif by == "project":
+                x["sub"] = " · ".join(v for v in (r["project_name"], r["customer"]) if v)
+        x["n_pi"] += 1
+        x["nilai"] += r["nilai"]
+        x["cash"] += r["cash"]
+        x["ots"] += r["ots"]
+        if r["telat"] > 0:
+            x["telat"] += r["ots"]
+        x["maks_telat"] = max(x["maks_telat"], r["telat"])
+        x["_set"].add(r["so_no"] if by != "so" else r["project_code"])
+    rows = list(grup.values())
+    for x in rows:
+        x["n_lain"] = len({v for v in x.pop("_set") if v})
+        x["pct"] = round(x["cash"] / x["nilai"] * 100, 2) if x["nilai"] else 0
+    kunci_urut = {
+        "ots": lambda x: x["ots"], "nilai": lambda x: x["nilai"], "pct": lambda x: x["pct"],
+        "telat": lambda x: x["maks_telat"], "nama": lambda x: x["nama"].lower(), "n_pi": lambda x: x["n_pi"],
+    }[urut]
+    rows.sort(key=kunci_urut, reverse=not naik)
+    ukuran = 50
+    total = len(rows)
+    return jsonify(ringkas=ringkas, aging=aging, tren=list(tren.values()), tren_lama=lama, by=by, total=total,
+                   total_ots=sum(x["ots"] for x in rows), halaman=halaman, ukuran=ukuran,
+                   rows=rows[(halaman - 1) * ukuran: halaman * ukuran])
+
+
+@app.get("/api/ots-piutang/detail")
+def api_ots_piutang_detail():
+    a = request.args
+    by = a.get("by", "customer") if a.get("by") in OTS_BY else "customer"
+    k = a.get("kunci", "")
+    q = a.get("q", "").strip()[:100]
+    rows = [r for r in _data_ots() if OTS_BY[by](r) == k and (not q or _cocok_ots(r, q))]
+    rows.sort(key=lambda r: (r["due_date"] or date.max, r["no"]))
+    kolom = ("no", "so_no", "posting_date", "due_date", "tipe", "customer", "project_code", "project_name",
+             "nilai", "cash", "ots", "telat")
+    return jsonify(rows=[{c: r[c] for c in kolom} for r in rows[:500]])
 
 
 @app.get("/data-bermasalah")
