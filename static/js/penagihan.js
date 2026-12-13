@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const state = { output: '', f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, kunciFp3: null, fp3: 'ini', status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
+const state = { output: '', f: { periode: 'semua', progres: [], kontrak: [] }, draf: null, noHitung: 0, timerHitung: null, kunciBanding: null, kunciFp3: null, status: 'belum', halaman: 1, data: null, pilih: new Set(), urut: 0, bukaSo: new Set(), bukaFp: new Set(), bukaOp: new Set() };
 
 const kunci = r => `${r.so_no}|${r.line_no}`;
 
@@ -83,11 +83,6 @@ function renderRingkas() {
   const r = state.data.ringkas;
   const jml = Number(r.jml), nilai = Number(r.nilai);
   const jt = Number(r.jml_tagih), nt = Number(r.nilai_tagih);
-  $('k-fg').textContent = fmtAngka.format(jml);
-  $('k-fg-sub').innerHTML = `Nilai ${ringkas(nilai)}`;
-  $('k-tagih').textContent = fmtAngka.format(jt);
-  $('k-tagih-sub').innerHTML = `Ditagih ${ringkas(Number(r.nominal_tagih || 0))} · ${persen(jml ? jt / jml * 100 : 0)} item`;
-  $('k-tagih-bar').style.width = `${jml ? Math.min(100, jt / jml * 100) : 0}%`;
   $('k-belum').textContent = fmtAngka.format(jml - jt);
   $('k-belum-sub').innerHTML = `Nilai ${ringkas(nilai - nt)}`;
 }
@@ -106,7 +101,9 @@ function renderFp3(r, labelNilai) {
     <dt></dt><dd>${fmtAngka.format(Number(r.jml_so || 0))} SO · ${fmtAngka.format(Number(r.jml_fppp || 0))} FPPP</dd>
     <dt>Proforma</dt><dd><b>${ringkas(pi)}</b></dd>
     <dt>Belum di-PI</dt><dd><b>${ringkas(Number(r.nilai_belum || 0))}</b></dd>
-    <dt>Item ditagih</dt><dd>${fmtAngka.format(Number(r.jml_tagih || 0))} / ${fmtAngka.format(Number(r.jml || 0))} item</dd>`;
+    <dt>Item ditagih</dt><dd>${fmtAngka.format(Number(r.jml_tagih || 0))} / ${fmtAngka.format(Number(r.jml || 0))} item</dd>
+    ${Number(r.jml_bawaan || 0) ? `<dt></dt><dd>${fmtAngka.format(Number(r.jml_bawaan))} item bawaan bulan sebelumnya</dd>` : ''}`;
+  $('k-pf-cutoff').textContent = labelCutoff(r.cutoff);
 }
 
 function kosongFp3() {
@@ -117,7 +114,7 @@ function kosongFp3() {
 
 async function muatFp3(paksa = false) {
   const params = paramDasar();
-  params.set('bulan', state.fp3);
+  params.set('cutoff', state.f.cutoff);
   const kunci = params.toString();
   if (!paksa && kunci === state.kunciFp3) return;
   state.kunciFp3 = kunci;
@@ -136,39 +133,25 @@ async function muatFp3(paksa = false) {
 
 async function muatBanding(paksa = false) {
   muatFp3(paksa);
-  const params = paramDasar();
-  const kunciBanding = params.toString();
-  if (!paksa && kunciBanding === state.kunciBanding) return;
-  state.kunciBanding = kunciBanding;
-  try {
-    const r = await ambilJson(`/api/penagihan/banding?${params}`);
-    if (kunciBanding !== state.kunciBanding) return;
-    const pi = Number(r.nilai_pi || 0);
-    const kontrak = Number(r.kontrak || 0);
-    const pctK = kontrak ? pi / kontrak * 100 : 0;
-    $('k-pk').textContent = persen(pctK);
-    $('k-pk-bar').style.width = `${Math.min(100, pctK)}%`;
-    $('k-pk-rinci').innerHTML = `
-      <dt>Kontrak</dt><dd><b>${ringkas(kontrak)}</b></dd>
-      <dt></dt><dd>${fmtAngka.format(Number(r.jml_so || 0))} SO</dd>
-      <dt>Proforma</dt><dd><b>${ringkas(pi)}</b></dd>
-      <dt>Belum di-PI</dt><dd><b>${ringkas(Number(r.kontrak_belum || 0))}</b></dd>`;
-  } catch (e) {
-    if (kunciBanding !== state.kunciBanding) return;
-    console.warn('banding', e);
-    state.kunciBanding = null;
-    $('k-pk').textContent = '–';
-    $('k-pk-rinci').innerHTML = '';
+}
+
+const CUTOFF_MULAI = '2026-12';
+const bulanIni = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const labelCutoff = b => (b ? `${NAMA_BULAN[Number(b.slice(5, 7)) - 1]} ${b.slice(2, 4)}` : '');
+function daftarCutoff() {
+  const akhir = bulanIni() > CUTOFF_MULAI ? bulanIni() : CUTOFF_MULAI;
+  const hasil = [];
+  let [y, m] = CUTOFF_MULAI.split('-').map(Number);
+  while (true) {
+    const b = `${y}-${String(m).padStart(2, '0')}`;
+    hasil.push(b);
+    if (b >= akhir) break;
+    m += 1;
+    if (m > 12) { m = 1; y += 1; }
   }
+  return hasil.reverse();
 }
-
-function gantiDasarFp3(v) {
-  state.fp3 = v;
-  try { localStorage.setItem('fp3_dasar', v); } catch (e) {}
-  muatFp3(true);
-}
-
-const FILTER_AWAL = { periode: 'semua' };
+const FILTER_AWAL = { periode: 'semua', cutoff: bulanIni() < CUTOFF_MULAI ? CUTOFF_MULAI : bulanIni() };
 const PROGRES = [['100', 'Finished'], ['lt50', '< 50%'], ['50_85', '50–85%'], ['85_99', '85–99%']];
 const LABEL_PROGRES = Object.fromEntries(PROGRES);
 const KONTRAK = [['0', '0%'], ['30', '30%'], ['50', '50%'], ['70', '70%'], ['100', '100%'], ['lebih', '> 100%']];
@@ -176,7 +159,7 @@ const LABEL_KONTRAK = Object.fromEntries(KONTRAK);
 const PERIODE = [['bulan', 'Bulan ini'], ['30', '30 hari'], ['90', '90 hari'], ['180', '180 hari'], ['tahun', 'Tahun ini'], ['semua', 'Semua']];
 const LABEL_PERIODE = Object.fromEntries(PERIODE);
 const IKON_X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-const jumlahFilter = f => f.progres.length + f.kontrak.length + (f.periode !== FILTER_AWAL.periode ? 1 : 0);
+const jumlahFilter = f => f.progres.length + f.kontrak.length + (f.periode !== FILTER_AWAL.periode ? 1 : 0) + (f.cutoff !== FILTER_AWAL.cutoff ? 1 : 0);
 const chipF = (nilai, label, aktif) => `<button type="button" class="chip-f${aktif ? ' aktif' : ''}" data-v="${esc(nilai)}" aria-pressed="${aktif}">${esc(label)}</button>`;
 
 function isiFilterUi() {
@@ -186,6 +169,7 @@ function isiFilterUi() {
   $('f-n').hidden = !n;
   $('btn-filter').classList.toggle('ada', n > 0);
   const pil = [];
+  if (f.cutoff !== FILTER_AWAL.cutoff) pil.push(['cutoff', `Cutoff ${labelCutoff(f.cutoff)}`]);
   if (f.periode !== FILTER_AWAL.periode) pil.push(['periode', `Order: ${LABEL_PERIODE[f.periode].toLowerCase()}`]);
   f.progres.forEach(p => pil.push([`fp3:${p}`, `FP3 ${LABEL_PROGRES[p]}`]));
   f.kontrak.forEach(p => pil.push([`kontrak:${p}`, `Kontrak ${LABEL_KONTRAK[p]}`]));
@@ -199,11 +183,13 @@ function terapkanFilter() {
   state.halaman = 1;
   isiFilterUi();
   muat();
+  muatFp3();
 }
 
 function renderLaci() {
   const d = state.draf;
   $('c-progres').innerHTML = PROGRES.map(([v, l]) => chipF(v, l, d.progres.includes(v))).join('');
+  $('c-cutoff').innerHTML = daftarCutoff().map(b => chipF(b, labelCutoff(b), d.cutoff === b)).join('');
   $('c-periode').innerHTML = PERIODE.map(([v, l]) => chipF(v, l, d.periode === v)).join('');
   $('laci-hapus').disabled = !jumlahFilter(d);
 }
@@ -231,7 +217,7 @@ function hitungDraf() {
 }
 
 function bukaLaci() {
-  state.draf = { periode: state.f.periode, progres: [...state.f.progres], kontrak: [...state.f.kontrak] };
+  state.draf = { periode: state.f.periode, cutoff: state.f.cutoff, progres: [...state.f.progres], kontrak: [...state.f.kontrak] };
   renderLaci();
   const total = state.data ? Number(state.data.total || 0) : 0;
   $('laci-terap').textContent = total ? `Tampilkan ${fmtAngka.format(total)} SO` : 'Tampilkan SO';
@@ -406,6 +392,14 @@ function htmlFp(f) {
     </div>`;
 }
 
+function pctKontrak(info) {
+  const k = Number(info.kontrak || 0);
+  if (!k) return STRIP;
+  const pi = Number(info.pi_total || 0);
+  const p = Math.abs(pi - k) <= 1 ? 100 : pi / k * 100;
+  return `<b class="${p >= 100 ? 'pk-penuh' : ''}">${persen(p)}</b><div class="small muted">${ringkas(pi)}</div>`;
+}
+
 function htmlSo(so) {
   const rs = ringkasGrup(so.rows);
   const bukaSo = state.bukaSo.has(so.key);
@@ -417,6 +411,7 @@ function htmlSo(so) {
         <div class="fg-judul">${SVG_PANAH}<div><b>${esc(so.key)}</b> <button type="button" class="btn-riwayat" data-riwayat="${esc(so.key)}">Riwayat</button><div class="small muted">${info.project_code ? `<a href="/project?kode=${encodeURIComponent(info.project_code)}">${esc(info.project_code)}</a>` : ''} ${teks(info.quo)}</div></div></div>
         ${sel('wrap', `${teks(info.customer)}<div class="small muted">${[info.project_name, info.top].filter(Boolean).map(esc).join(' · ')}</div>`)}
         ${sel('', daftarPi(info.proforma))}
+        ${sel('num', pctKontrak(info))}
         ${sel('', `${fmtAngka.format(so.fps.length)} FPPP<div class="small muted">${infoOutputSo(so)}</div>`)}
         ${sel('num', `${rs.n} item`)}
         ${sel('num', angka(rs.nilai))}
@@ -451,7 +446,7 @@ function renderTabel() {
   const head = `
     <div class="fg-head">
       <label class="cek-area"><input type="checkbox" id="pilih-semua" aria-label="Pilih semua"></label>
-      <div>SO</div><div>Customer</div><div>Proforma</div><div>FPPP</div><div class="num">Item</div><div class="num">Nilai</div><div class="fg-pic">PIC Tagih</div><div class="num">Ditagih</div>
+      <div>SO</div><div>Customer</div><div>Proforma</div><div class="num">% Kontrak</div><div>FPPP</div><div class="num">Item</div><div class="num">Nilai</div><div class="fg-pic">PIC Tagih</div><div class="num">Ditagih</div>
     </div>`;
   const body = grup.map(htmlSo).join('');
   $('tbl-fg').innerHTML = head + body;
@@ -800,9 +795,7 @@ async function aksiMassal(tagih) {
 
 document.addEventListener('DOMContentLoaded', () => {
   let t = null;
-  try { const v = localStorage.getItem('fp3_dasar'); state.fp3 = ['ini', 'lalu', 'tahun'].includes(v) ? v : 'ini'; } catch (e) { state.fp3 = 'ini'; }
-  $('k-pf-dasar').value = state.fp3;
-  $('k-pf-dasar').addEventListener('change', e => gantiDasarFp3(e.target.value));
+  state.f.cutoff = FILTER_AWAL.cutoff;
   $('f-cari').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.halaman = 1; muat(); }, 350); });
   $('btn-filter').addEventListener('click', bukaLaci);
   $('f-aktif').addEventListener('click', e => {
@@ -811,6 +804,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const k = b.dataset.hapus;
     if (k === 'semua') state.f = { ...FILTER_AWAL, progres: [], kontrak: [] };
     else if (k === 'periode') state.f.periode = FILTER_AWAL.periode;
+    else if (k === 'cutoff') state.f.cutoff = FILTER_AWAL.cutoff;
     else if (k.startsWith('fp3:')) state.f.progres = state.f.progres.filter(x => x !== k.slice(4));
     else if (k.startsWith('kontrak:')) state.f.kontrak = state.f.kontrak.filter(x => x !== k.slice(8));
     terapkanFilter();
@@ -826,7 +820,7 @@ document.addEventListener('DOMContentLoaded', () => {
     hitungDraf();
   });
   $('laci-terap').addEventListener('click', () => {
-    state.f = { periode: state.draf.periode, progres: [...state.draf.progres], kontrak: [...state.draf.kontrak] };
+    state.f = { periode: state.draf.periode, cutoff: state.draf.cutoff, progres: [...state.draf.progres], kontrak: [...state.draf.kontrak] };
     tutupLaci();
     terapkanFilter();
   });
