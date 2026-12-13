@@ -1711,10 +1711,34 @@ def _data_ots():
     if ada_ and time.monotonic() - ada_[0] < OTS_TTL:
         return ada_[1]
     mulai = time.monotonic()
-    rows = db.query(SQL_OTS, (merk_in(), merk_in()))
+    mentah = db.query(SQL_OTS, (merk_in(), merk_in()))
+    so_list = sorted({r["so_no"] for r in mentah if r["so_no"]})
+    sisa_so = {}
+    for i in range(0, len(so_list), 500):
+        bagian = so_list[i:i + 500]
+        for x in db.query(
+            "SELECT h.no, h.contract_amount, c.paid, c.lunas_date FROM bc_sales_header h "
+            "LEFT JOIN app_calc_so c ON c.so_no = h.no WHERE h.no IN (" + ", ".join(["%s"] * len(bagian)) + ")",
+            bagian,
+        ):
+            kontrak, paid = float(x["contract_amount"] or 0), float(x["paid"] or 0)
+            sisa_so[x["no"]] = 0.0 if x["lunas_date"] else max(0.0, kontrak - paid) if kontrak > 0 else None
+    for r in mentah:
+        r["nilai"], r["cash"], r["ots"] = float(r["nilai"] or 0), float(r["cash"] or 0), float(r["ots"] or 0)
+    mentah.sort(key=lambda r: (r["posting_date"] or date.min, r["no"]), reverse=True)
+    rows = []
+    for r in mentah:
+        batas = sisa_so.get(r["so_no"])
+        if batas is not None:
+            if batas <= 1:
+                continue
+            if r["ots"] > batas:
+                r["cash"] += r["ots"] - batas
+                r["ots"] = batas
+            sisa_so[r["so_no"]] = batas - r["ots"]
+        rows.append(r)
     hari_ini = date.today()
     for r in rows:
-        r["nilai"], r["cash"], r["ots"] = float(r["nilai"] or 0), float(r["cash"] or 0), float(r["ots"] or 0)
         telat = (hari_ini - r["due_date"]).days if r["due_date"] else 0
         r["telat"] = max(0, telat)
         r["aging"] = ("belum" if telat <= 0 else "1_30" if telat <= 30 else "31_60" if telat <= 60
