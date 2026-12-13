@@ -221,7 +221,7 @@ function renderPayment() {
     <thead><tr>
       <th class="cek"><label class="cek-area"><input type="checkbox" id="p-cek-semua" aria-label="Pilih semua"></label></th>
       <th>Penerima</th><th class="num">SO</th><th class="num">Komisi Sales</th><th class="num">Komisi Tim</th><th class="num">Adjustment</th>
-      <th class="num">Total</th><th>Dibayar</th><th></th>
+      <th class="num">Total</th><th></th>
     </tr></thead>
     <tbody>${rows.map(r => {
       const p = r.penerima || '';
@@ -234,7 +234,6 @@ function renderPayment() {
         <td class="num">${nol(r.tim)}</td>
         <td class="num">${Number(r.adjust) ? `<span class="${Number(r.adjust) > 0 ? 'km-plus' : 'km-minus'}">${Number(r.adjust) > 0 ? '+' : ''}${angka(r.adjust)}</span>` : '<span class="muted">–</span>'}</td>
         <td class="num"><b>${angka(r.total_akhir)}</b></td>
-        <td>${barDibayar(r.n_dibayar, r.n_baris)}</td>
         <td>${r.n_perubahan ? `<button type="button" class="badge b-amber km-ubah" data-ubah="${esc(p)}">${r.n_perubahan} perubahan</button>` : ''}</td>
       </tr>`;
     }).join('')}
@@ -266,11 +265,6 @@ function renderKomisiSales() {
 }
 
 const bisaBayar = r => ada(r.penerima) && (Number(r.n_dibayar) < Number(r.n_baris) || Math.round(Number(r.adjust_belum || 0)) !== 0);
-
-const barDibayar = (n, dari) => {
-  const pct = Number(dari) ? Math.round(Number(n) / Number(dari) * 100) : 0;
-  return `<div class="pct-cell"><div class="bar ${pct >= 100 ? 'full' : ''}"><span style="width:${pct}%"></span></div><span class="v">${fmtAngka.format(n)}/${fmtAngka.format(dari)}</span></div>`;
-};
 
 function renderCek() {
   const cek = (state.p.data.kirim || []).filter(k => Number(k.perlu_cek));
