@@ -47,7 +47,7 @@ function renderAging(list) {
 
 function renderTren(list, lama) {
   const el = $('chart-tren');
-  $('tren-sub').textContent = lama.n ? `${rp(lama.ots)} dari proforma sebelum ${bulan(list[0].bulan)}` : '';
+  $('tren-sub').textContent = lama.n ? `${rp(lama.ots)} sebelum ${bulan(list[0].bulan)}` : '';
   const W = 560, H = 240, padL = 64, padR = 8, padT = 12, padB = 28;
   const maks = Math.max(...list.map(x => x.ots), 1);
   const skala = v => padT + (maks - v) / maks * (H - padT - padB);
@@ -162,7 +162,6 @@ async function muat() {
     if (pertama) {
       renderKpi(d.ringkas);
       renderAging(d.aging);
-      renderTren(d.tren, d.tren_lama);
     }
     renderTabel();
   } catch (e) {
@@ -171,6 +170,26 @@ async function muat() {
     tampilPesan(e.message);
   } finally {
     if (no === state.no) $('tbl-ots').classList.remove('memuat');
+  }
+}
+
+async function muatTren() {
+  const t = $('f-tahun').value;
+  $('chart-tren').classList.add('memuat');
+  try {
+    const d = await ambilJson(`/api/ots-piutang/tren?${new URLSearchParams({ tahun: t })}`);
+    if ($('f-tahun').value !== t) return;
+    const pilih = $('f-tahun');
+    if (pilih.options.length <= 1) {
+      pilih.insertAdjacentHTML('beforeend', d.daftar_tahun.map(y => `<option value="${y}">${y}</option>`).join(''));
+      pilih.value = t;
+    }
+    renderTren(d.tren, d.tren_lama);
+  } catch (e) {
+    console.warn('ots tren', e);
+    tampilPesan(e.message);
+  } finally {
+    $('chart-tren').classList.remove('memuat');
   }
 }
 
@@ -228,5 +247,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('btn-prev').addEventListener('click', () => { state.halaman -= 1; state.buka.clear(); muat(); });
   $('btn-next').addEventListener('click', () => { state.halaman += 1; state.buka.clear(); muat(); });
+  $('f-tahun').addEventListener('change', muatTren);
   muat();
+  muatTren();
 });
