@@ -332,8 +332,8 @@ async function aksiClosing(buka) {
   if (!c) return;
   const b = buka ? c.terakhir.bulan : c.bulan;
   const tanya = buka
-    ? `Buka lagi closing omzet ${bulanPanjang(b)}? Persen komisi bulan ini kembali ikut akumulasi berjalan.`
-    : `Closing omzet ${bulanPanjang(b)}? Achieve dan persen komisi semua SO dengan omzet di bulan ini akan dikunci.`;
+    ? `Buka lagi closing omzet ${bulanPanjang(b)}? Perubahan kontrak yang belum dikunci kembali masuk ke bulan ini.`
+    : `Closing omzet ${bulanPanjang(b)}? Nilai omzet bulan ini dikunci. Perubahan kontrak setelah closing masuk ke bulan berikutnya, dan omzet bulan berikutnya mulai tampil.`;
   if (!confirm(tanya)) return;
   $('om-tutup').disabled = true;
   try {
