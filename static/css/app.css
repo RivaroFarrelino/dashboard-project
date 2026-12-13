@@ -1162,3 +1162,7 @@ button.km-status.sudah:hover::before { background: var(--red); }
 .ots-telat.berat { background: var(--red-soft); color: var(--red); }
 @media (max-width: 1100px) { .ots-kpi { grid-template-columns: 1fr 1fr; } .ots-hero { grid-column: 1 / -1; } .ots-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .ots-kpi { grid-template-columns: 1fr; } }
+.ots-tren-head { align-items: center; }
+.ots-tren-kanan { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ots-pilih { border: 1px solid var(--border); border-radius: 8px; height: 30px; padding: 0 8px; font: inherit; font-size: 12px; color: var(--text); background: var(--surface); cursor: pointer; }
+.chart.memuat { opacity: .55; transition: opacity .15s; }
