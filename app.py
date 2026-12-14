@@ -558,8 +558,13 @@ def _sales_arg(args):
 
 
 def _bulan_buka_brand():
-    return {r["brand"]: _bulan_geser(r["bulan"], 1) for r in db.query(
+    buka = {r["brand"]: _bulan_geser(r["bulan"], 1) for r in db.query(
         "SELECT brand, MAX(bulan) AS bulan FROM app_omzet_closing WHERE brand IN %s GROUP BY brand", (merk_in(),))}
+    lalu = _bulan_geser(date.today().strftime("%Y-%m"), -1)
+    for b in merk_in():
+        if b in KOMISI_BRAND and b not in buka:
+            buka[b] = lalu
+    return buka
 
 
 def _tampil_omzet(brand, bln, buka):
