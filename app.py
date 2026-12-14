@@ -1961,6 +1961,70 @@ def api_bermasalah_export():
                        f"Data Bermasalah {nama} {date.today().isoformat()}")
 
 
+def _log_cek(cek_id, brand, kategori, kode, isi, aksi, oleh):
+    try:
+        db.query(
+            "INSERT INTO app_cek_data_log (cek_id, brand, kategori, project_code, isi, aksi, oleh) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (cek_id, brand, kategori, kode, (isi or "").replace("\n", ", ")[:1000] or None, aksi, oleh),
+        )
+    except Exception as e:
+        log.warning("Log konfirmasi gagal %s %s: %s", kode, aksi, e)
+
+
+def _sql_riwayat_cek(a):
+    sql = (
+        "FROM app_cek_data_log l LEFT JOIN (SELECT project_code, MAX(project_name) AS project_name "
+        "FROM bc_sales_header WHERE brand IN %s AND project_code IS NOT NULL GROUP BY project_code) p "
+        "ON p.project_code = l.project_code WHERE l.brand IN %s "
+    )
+    params = [merk_in(), merk_in()]
+    kat = a.get("kategori", "")
+    if kat in CEK_KATEGORI:
+        sql += "AND l.kategori = %s "
+        params.append(kat)
+    q = a.get("q", "").strip()[:100]
+    if q:
+        sql += "AND (l.project_code LIKE %s OR p.project_name LIKE %s OR l.isi LIKE %s OR l.oleh LIKE %s) "
+        params += [f"%{q}%"] * 4
+    return sql, params
+
+
+@app.get("/api/data-bermasalah/riwayat")
+def api_bermasalah_riwayat():
+    try:
+        halaman = max(1, int(request.args.get("halaman", "1")))
+    except ValueError:
+        halaman = 1
+    ukuran = 50
+    sql, params = _sql_riwayat_cek(request.args)
+    total = db.query_one("SELECT COUNT(*) AS n " + sql, params)["n"]
+    rows = db.query(
+        "SELECT l.id, l.pada, l.kategori, l.project_code, p.project_name, l.isi, l.aksi, l.oleh " + sql
+        + "ORDER BY l.pada DESC, l.id DESC LIMIT %s OFFSET %s",
+        params + [ukuran, (halaman - 1) * ukuran],
+    )
+    return jsonify(rows=rows, total=total, halaman=halaman, ukuran=ukuran)
+
+
+@app.get("/api/data-bermasalah/riwayat/export")
+def api_bermasalah_riwayat_export():
+    sql, params = _sql_riwayat_cek(request.args)
+    rows = db.query(
+        "SELECT l.pada, l.kategori, l.project_code, p.project_name, l.isi, l.aksi, l.oleh " + sql
+        + "ORDER BY l.pada DESC, l.id DESC LIMIT %s",
+        params + [MAKS_BARIS_XLSX],
+    )
+    nama_kat = {"sales": "Sales", "arsitek": "Arsitek", "kontraktor": "Kontraktor"}
+    baris = [[r["pada"].strftime("%Y-%m-%d %H:%M") if r["pada"] else "", nama_kat.get(r["kategori"], r["kategori"]),
+              r["project_code"], r["project_name"], r["isi"], "Dibatalkan" if r["aksi"] == "BATAL" else "Dikonfirmasi",
+              r["oleh"]] for r in rows]
+    log.info("Export riwayat konfirmasi %s baris oleh %s", len(baris), g.user["username"])
+    return _kirim_xlsx([{"nama": "Riwayat Konfirmasi", "kolom": ["Waktu", "Kategori", "Kode Project", "Nama Project",
+                                                                  "Isi", "Status", "Oleh"], "baris": baris}],
+                       f"Riwayat Konfirmasi {date.today().isoformat()}")
+
+
 @app.post("/api/data-bermasalah/konfirmasi")
 def api_bermasalah_konfirmasi():
     data = request.get_json(silent=True) or {}
@@ -1988,6 +2052,7 @@ def api_bermasalah_konfirmasi():
         "SELECT id FROM app_cek_data WHERE brand = %s AND kategori = %s AND project_code = %s AND sidik = %s",
         (brand, kategori, kode, sidik),
     )
+    _log_cek(baru["id"] if baru else None, brand, kategori, kode, isi, "KONFIRMASI", oleh)
     log.info("Data bermasalah %s %s %s dikonfirmasi oleh %s", brand, kategori, kode, oleh)
     return jsonify(ok=True, id=baru["id"] if baru else None)
 
@@ -2000,13 +2065,14 @@ def api_bermasalah_batal():
         return jsonify(pesan="Data tidak valid."), 400
     oleh = g.user["username"]
     row = db.query_one(
-        "SELECT project_code, kategori FROM app_cek_data WHERE id = %s AND brand IN %s AND dikonfirmasi_oleh = %s "
+        "SELECT brand, project_code, kategori, isi FROM app_cek_data WHERE id = %s AND brand IN %s AND dikonfirmasi_oleh = %s "
         "AND dikonfirmasi_pada >= NOW() - INTERVAL 10 MINUTE",
         (cid, merk_in(), oleh),
     )
     if not row:
         return jsonify(pesan="Tidak bisa dibatalkan"), 400
     db.query("DELETE FROM app_cek_data WHERE id = %s", (cid,))
+    _log_cek(cid, row["brand"], row["kategori"], row["project_code"], row["isi"], "BATAL", oleh)
     log.info("Konfirmasi data bermasalah %s %s dibatalkan oleh %s", row["kategori"], row["project_code"], oleh)
     return jsonify(ok=True)
 
