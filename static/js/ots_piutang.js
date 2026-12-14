@@ -17,11 +17,8 @@ const rp = v => `Rp ${fmtAngka.format(Math.round(Number(v || 0)))}`;
 const pct1 = v => `${fmtPersen.format(Math.round(Number(v || 0) * 10) / 10)}%`;
 
 function renderKpi(r) {
-  const cair = r.nilai ? r.cash / r.nilai * 100 : 0;
   $('k-ots').textContent = rp(r.ots);
-  $('k-ots-bar').style.width = `${Math.min(100, cair)}%`;
-  $('k-cash').innerHTML = `Terbayar <b>${rp(r.cash)}</b> · ${pct1(cair)}`;
-  $('k-nilai').innerHTML = `Proforma <b>${rp(r.nilai)}</b>`;
+  $('k-belum').innerHTML = `Belum jatuh tempo <b>${rp(r.ots - r.telat)}</b>`;
   $('k-pi').textContent = fmtAngka.format(r.n_pi);
   $('k-pi-sub').textContent = `${fmtAngka.format(r.n_customer)} customer · ${fmtAngka.format(r.n_so)} SO · ${fmtAngka.format(r.n_project)} project`;
   $('k-telat').textContent = rp(r.telat);
@@ -93,11 +90,6 @@ function th(k, label, cls = '') {
   return `<th class="${cls} urut${aktif ? ' aktif' : ''}" data-urut="${k}">${label}${aktif ? `<span class="urut-panah">${state.arah === 'asc' ? '↑' : '↓'}</span>` : ''}</th>`;
 }
 
-function barCair(p) {
-  const v = Math.max(0, Math.min(100, Number(p)));
-  return `<div class="ots-cair"><div class="ots-cair-bar"><span style="width:${v}%"></span></div><span>${pct1(p)}</span></div>`;
-}
-
 function telat(n) {
   if (!n) return '<span class="muted">–</span>';
   return `<span class="ots-telat${n > 90 ? ' berat' : n > 30 ? ' sedang' : ''}">${fmtAngka.format(n)} hari</span>`;
@@ -106,14 +98,14 @@ function telat(n) {
 function htmlDetail(k) {
   const d = state.buka.get(k);
   if (!d) return '';
-  if (d === 'muat') return `<tr class="detail-row"><td colspan="8"><div class="loading">Memuat…</div></td></tr>`;
-  return `<tr class="detail-row"><td colspan="8"><div class="detail-box"><div class="table-wrap"><table class="tbl">
+  if (d === 'muat') return `<tr class="detail-row"><td colspan="5"><div class="loading">Memuat…</div></td></tr>`;
+  return `<tr class="detail-row"><td colspan="5"><div class="detail-box"><div class="table-wrap"><table class="tbl">
     <thead><tr><th>Proforma</th><th>SO</th>${state.by !== 'customer' ? '' : '<th>Project</th>'}<th>Tipe</th><th>Posting</th><th>Due date</th>
-      <th class="num">Proforma</th><th class="num">Terbayar</th><th class="num">Outstanding</th><th>Telat</th></tr></thead>
+      <th class="num">Outstanding</th><th>Telat</th></tr></thead>
     <tbody>${d.map(r => `<tr>
       <td><b>${esc(r.no)}</b></td><td>${teks(r.so_no)}</td>${state.by !== 'customer' ? '' : `<td>${teks(r.project_code)}</td>`}
       <td>${teks(r.tipe)}</td><td>${tanggal(r.posting_date)}</td><td>${tanggal(r.due_date)}</td>
-      <td class="num">${angka(r.nilai)}</td><td class="num">${angka(r.cash)}</td><td class="num"><b>${angka(r.ots)}</b></td><td>${telat(r.telat)}</td>
+      <td class="num"><b>${angka(r.ots)}</b></td><td>${telat(r.telat)}</td>
     </tr>`).join('')}</tbody></table></div></div></td></tr>`;
 }
 
@@ -130,17 +122,13 @@ function renderTabel() {
   const maks = Math.max(...d.rows.map(r => r.ots), 1);
   $('tbl-ots').innerHTML = `
     <thead><tr>
-      ${th('nama', KOLOM[d.by])}${th('n_pi', 'Proforma', 'num')}${th('nilai', 'Nilai proforma', 'num')}<th class="num">Terbayar</th>
-      ${th('pct', '%')}${th('ots', 'Outstanding', 'num')}<th class="num">Lewat tempo</th>${th('telat', 'Telat terlama')}
+      ${th('nama', KOLOM[d.by])}${th('n_pi', 'Proforma', 'num')}${th('ots', 'Outstanding', 'num')}<th class="num">Lewat tempo</th>${th('telat', 'Telat terlama')}
     </tr></thead>
     <tbody>${d.rows.map(r => `
       <tr class="ots-row${state.buka.has(r.kunci) ? ' buka' : ''}" data-kunci="${esc(r.kunci)}" tabindex="0">
         <td class="wrap"><span class="so-no"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><b>${esc(r.nama)}</b></span>
           <div class="small muted">${[r.sub, r.n_lain ? `${fmtAngka.format(r.n_lain)} ${LAIN[d.by]}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
         <td class="num">${fmtAngka.format(r.n_pi)}</td>
-        <td class="num">${angka(r.nilai)}</td>
-        <td class="num">${angka(r.cash)}</td>
-        <td>${barCair(r.pct)}</td>
         <td class="num"><div class="ots-nilai"><b>${angka(r.ots)}</b><span class="ots-mini"><span style="width:${r.ots / maks * 100}%"></span></span></div></td>
         <td class="num">${r.telat > 0 ? `<span class="ots-merah">${angka(r.telat)}</span>` : '<span class="muted">–</span>'}</td>
         <td>${telat(r.maks_telat)}</td>
