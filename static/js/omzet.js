@@ -72,10 +72,10 @@ async function init() {
     return;
   }
   const bulanUrl = p.get('bulan') || (validTgl(p.get('dari')) ? p.get('dari').slice(0, 7) : '');
-  if (/^\d{4}-\d{2}$/.test(bulanUrl || '') && bulanUrl <= isoTgl(new Date()).slice(0, 7)) {
+  const terakhir = state.bulan.length ? String(state.bulan[state.bulan.length - 1].bulan).slice(0, 7) : isoTgl(new Date()).slice(0, 7);
+  if (/^\d{4}-\d{2}$/.test(bulanUrl || '') && bulanUrl <= terakhir) {
     [state.dari, state.sampai] = rentangBulan(bulanUrl);
   } else {
-    const terakhir = state.bulan.length ? state.bulan[state.bulan.length - 1].bulan : isoTgl(new Date()).slice(0, 7);
     [state.dari, state.sampai] = rentangBulan(terakhir);
   }
   state.bp = pilihBulan($('bulan-pilih'), {
@@ -193,13 +193,13 @@ function renderChart() {
   const el = $('chart-bulan');
   const bDari = state.dari.slice(0, 7), bSampai = state.sampai.slice(0, 7);
   const seri = deretBulan(bSampai, 12).map(b => ({ bulan: b, nilai: nilaiBulan(b) }));
-  const W = 640, H = 240, padL = 52, padR = 8, padT = 12, padB = 28;
+  const W = Math.max(el.clientWidth, 320), H = Math.max(el.clientHeight, 240), padL = 56, padR = 8, padT = 14, padB = 30;
   const maks = Math.max(...seri.map(s => s.nilai), 1);
   const min = Math.min(...seri.map(s => s.nilai), 0);
   const skala = v => padT + (maks - v) / (maks - min) * (H - padT - padB);
   const y0 = skala(0);
   const lebarSlot = (W - padL - padR) / seri.length;
-  const lebarBar = Math.min(28, lebarSlot - 6);
+  const lebarBar = Math.max(6, Math.min(40, lebarSlot * 0.58));
   const langkah = maks / 4;
   let grid = '';
   for (let i = 0; i <= 4; i++) {
@@ -226,7 +226,7 @@ function renderChart() {
       <text x="${x + lebarBar / 2}" y="${H - 8}" class="axis ${aktif ? 'tebal' : ''}" text-anchor="middle">${label}</text>
     </g>`;
   }).join('');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik omzet 12 bulan">${grid}<line x1="${padL}" x2="${W - padR}" y1="${y0}" y2="${y0}" class="base"/>${bars}</svg><div class="tip" hidden></div>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Grafik omzet 12 bulan">${grid}<line x1="${padL}" x2="${W - padR}" y1="${y0}" y2="${y0}" class="base"/>${bars}</svg><div class="tip" hidden></div>`;
   const tip = el.querySelector('.tip');
   el.querySelectorAll('.bar-g').forEach(g => {
     g.addEventListener('mousemove', e => {
@@ -265,12 +265,12 @@ function renderKota() {
     el.innerHTML = `<div class="loading">Belum ada omzet di ${esc(labelPeriode())}.</div>`;
     return;
   }
-  const W = 480, H = 280, padL = 72, padR = 6, padT = 12, padB = 74;
+  const W = Math.max(el.clientWidth, 320), H = Math.max(el.clientHeight, 260), padL = 64, padR = 6, padT = 14, padB = 78;
   const maks = Math.max(...seri.map(s => s.nilai), 1);
   const skala = v => padT + (maks - v) / maks * (H - padT - padB);
   const y0 = skala(0);
   const lebarSlot = (W - padL - padR) / Math.max(seri.length, 5);
-  const lebarBar = Math.min(26, lebarSlot - 8);
+  const lebarBar = Math.max(6, Math.min(36, lebarSlot * 0.6));
   let grid = '';
   for (let i = 0; i <= 4; i++) {
     const v = maks / 4 * i;
@@ -292,7 +292,7 @@ function renderKota() {
       <text x="${cx}" y="${y0 + 12}" class="axis" text-anchor="end" transform="rotate(-40 ${cx} ${y0 + 12})">${esc(potong(s.kota))}</text>
     </g>`;
   }).join('');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik kota penjualan">${grid}<line x1="${padL}" x2="${W - padR}" y1="${y0}" y2="${y0}" class="base"/>${bars}</svg><div class="tip" hidden></div>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Grafik kota penjualan">${grid}<line x1="${padL}" x2="${W - padR}" y1="${y0}" y2="${y0}" class="base"/>${bars}</svg><div class="tip" hidden></div>`;
   const tip = el.querySelector('.tip');
   el.querySelectorAll('.bar-g').forEach(g => {
     const s = seri[Number(g.dataset.i)];
@@ -494,7 +494,12 @@ async function unduhExcel() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  window.addEventListener('resize', () => bekukanKolom());
+  let tunda = null;
+  window.addEventListener('resize', () => {
+    bekukanKolom();
+    clearTimeout(tunda);
+    tunda = setTimeout(() => { if (state.rows) { renderChart(); renderKota(); } }, 150);
+  });
   let t = null;
   $('cari-omzet').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { renderTabel(); renderPerubahan(); }, 150); });
   $('unduh-xlsx').addEventListener('click', unduhExcel);
