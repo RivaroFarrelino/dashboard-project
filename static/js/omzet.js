@@ -317,10 +317,12 @@ async function muatClosing() {
     state.closing = c;
     $('om-closing').hidden = !c.aktif;
     $('om-tutup').textContent = `Closing ${bulanPanjang(c.bulan)}`;
-    $('om-tutup').disabled = !c.bisa;
+    $('om-tutup').hidden = !c.bisa;
     const t = c.terakhir;
+    $('om-closing-info').hidden = !t;
     $('om-closing-info').innerHTML = t
-      ? `Terakhir ${esc(bulanPanjang(t.bulan))} · ${esc(t.closed_by)} · <button type="button" class="km-link" id="om-buka">Buka lagi</button>`
+      ? `<span class="kc-status"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><b>${esc(bulanPanjang(t.bulan))}</b><span class="muted">closing · ${esc(t.closed_by)}</span></span>
+        <button type="button" class="kc-buka" id="om-buka" title="Buka lagi closing ${esc(bulanPanjang(t.bulan))}"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Buka lagi</button>`
       : '';
   } catch (e) {
     $('om-closing').hidden = true;
@@ -504,7 +506,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('cari-omzet').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { renderTabel(); renderPerubahan(); }, 150); });
   $('unduh-xlsx').addEventListener('click', unduhExcel);
   $('om-tutup').addEventListener('click', () => aksiClosing(false));
-  $('om-closing-info').addEventListener('click', e => { if (e.target.id === 'om-buka') aksiClosing(true); });
+  $('om-closing-info').addEventListener('click', e => { if (e.target.closest('#om-buka')) aksiClosing(true); });
   $('f-sales').addEventListener('change', e => {
     state.sales = e.target.value;
     muat(true);
