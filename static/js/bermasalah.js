@@ -147,7 +147,68 @@ async function muat() {
   }
 }
 
+const riwayat = { halaman: 1, no: 0 };
+const NAMA_KAT = { sales: 'Sales', arsitek: 'Arsitek', kontraktor: 'Kontraktor' };
+
+function waktu(v) {
+  if (!v) return STRIP;
+  const d = new Date(String(v).replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return esc(v);
+  return `${tanggal(v)} <span class="muted">${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</span>`;
+}
+
+async function muatRiwayat() {
+  const no = ++riwayat.no;
+  const p = new URLSearchParams({ kategori: $('r-kat').value, q: $('r-cari').value.trim() });
+  $('r-unduh').href = `/api/data-bermasalah/riwayat/export?${p}`;
+  p.set('halaman', riwayat.halaman);
+  tampilPesan('');
+  $('tbl-riwayat').innerHTML = '<tbody><tr><td class="loading">Memuat…</td></tr></tbody>';
+  try {
+    const d = await ambilJson(`/api/data-bermasalah/riwayat?${p}`);
+    if (no !== riwayat.no) return;
+    const awal = d.total ? (d.halaman - 1) * d.ukuran + 1 : 0;
+    $('r-info').textContent = d.total ? `${fmtAngka.format(awal)}–${fmtAngka.format(awal + d.rows.length - 1)} dari ${fmtAngka.format(d.total)}` : '';
+    $('r-prev').disabled = d.halaman <= 1;
+    $('r-next').disabled = d.halaman * d.ukuran >= d.total;
+    if (!d.rows.length) {
+      $('tbl-riwayat').innerHTML = `<tbody><tr><td class="loading">${$('r-cari').value.trim() || $('r-kat').value ? 'Tidak ditemukan' : 'Belum ada konfirmasi'}</td></tr></tbody>`;
+      return;
+    }
+    $('tbl-riwayat').innerHTML = `
+      <thead><tr><th>Waktu</th><th>Kategori</th><th>Project</th><th>Isi saat dikonfirmasi</th><th>Status</th><th>Oleh</th></tr></thead>
+      <tbody>${d.rows.map(r => `<tr class="${r.aksi === 'BATAL' ? 'r-batal' : ''}">
+        <td class="nowrap">${waktu(r.pada)}</td>
+        <td>${esc(NAMA_KAT[r.kategori] || r.kategori)}</td>
+        <td class="wrap"><b>${esc(r.project_code)}</b>${r.project_name ? `<div class="small muted">${esc(r.project_name)}</div>` : ''}</td>
+        <td class="wrap r-isi">${r.isi ? esc(r.isi) : kosong}</td>
+        <td class="nowrap">${r.aksi === 'BATAL' ? '<span class="r-status batal">Dibatalkan</span>' : '<span class="r-status">Dikonfirmasi</span>'}</td>
+        <td>${esc(r.oleh)}</td>
+      </tr>`).join('')}</tbody>`;
+  } catch (e) {
+    if (no !== riwayat.no) return;
+    console.warn('riwayat konfirmasi', e);
+    $('tbl-riwayat').innerHTML = '';
+    tampilPesan(e.message);
+  }
+}
+
+function tampilRiwayat(aktif, simpan) {
+  $('area-cek').hidden = aktif;
+  $('area-riwayat').hidden = !aktif;
+  $('tab-riwayat').classList.toggle('aktif', aktif);
+  document.querySelectorAll('.cek-tab').forEach(b => b.classList.toggle('redup', aktif));
+  if (aktif) {
+    document.querySelectorAll('.cek-tab').forEach(b => { b.classList.remove('aktif'); b.setAttribute('aria-selected', 'false'); });
+    if (simpan) history.replaceState(null, '', '#riwayat');
+    riwayat.halaman = 1;
+    muatRiwayat();
+  }
+}
+
 function pilihTab(kat, simpan) {
+  if (kat === 'riwayat') { tampilRiwayat(true, simpan); return; }
+  tampilRiwayat(false, false);
   if (!KAT[kat]) kat = 'sales';
   state.kat = kat;
   state.halaman = 1;
@@ -222,8 +283,14 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-prev').addEventListener('click', () => { state.halaman -= 1; muat(); });
   $('btn-next').addEventListener('click', () => { state.halaman += 1; muat(); });
   document.querySelectorAll('.cek-tab').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.kat !== state.kat) { $('f-cari').value = ''; pilihTab(b.dataset.kat, true); }
+    if (b.dataset.kat !== state.kat || !$('area-riwayat').hidden) { $('f-cari').value = ''; pilihTab(b.dataset.kat, true); }
   }));
+  $('tab-riwayat').addEventListener('click', () => { if ($('area-riwayat').hidden) pilihTab('riwayat', true); });
+  let tr2 = null;
+  $('r-cari').addEventListener('input', () => { clearTimeout(tr2); tr2 = setTimeout(() => { riwayat.halaman = 1; muatRiwayat(); }, 350); });
+  $('r-kat').addEventListener('change', () => { riwayat.halaman = 1; muatRiwayat(); });
+  $('r-prev').addEventListener('click', () => { riwayat.halaman -= 1; muatRiwayat(); });
+  $('r-next').addEventListener('click', () => { riwayat.halaman += 1; muatRiwayat(); });
   $('tbl-cek').addEventListener('click', e => {
     const btn = e.target.closest('[data-konfirmasi]');
     if (btn) { konfirmasi(btn.dataset.konfirmasi, btn); return; }
