@@ -18,11 +18,10 @@ const pct1 = v => `${fmtPersen.format(Math.round(Number(v || 0) * 10) / 10)}%`;
 
 function renderKpi(r) {
   $('k-ots').textContent = rp(r.ots);
-  $('k-belum').innerHTML = `Belum jatuh tempo <b>${rp(r.ots - r.telat)}</b>`;
   $('k-pi').textContent = fmtAngka.format(r.n_pi);
   $('k-pi-sub').textContent = `${fmtAngka.format(r.n_customer)} customer · ${fmtAngka.format(r.n_so)} SO · ${fmtAngka.format(r.n_project)} project`;
   $('k-telat').textContent = rp(r.telat);
-  $('k-telat-sub').textContent = `${fmtAngka.format(r.n_telat)} proforma · ${pct1(r.ots ? r.telat / r.ots * 100 : 0)} dari outstanding`;
+  $('k-telat-sub').textContent = `${fmtAngka.format(r.n_telat)} proforma · ${pct1(r.ots ? r.telat / r.ots * 100 : 0)} dari total outstanding`;
 }
 
 function renderAging(list) {
