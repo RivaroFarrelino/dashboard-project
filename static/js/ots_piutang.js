@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const state = { by: 'customer', urut: 'ots', arah: 'desc', halaman: 1, data: null, no: 0, buka: new Map() };
-const WARNA_AGING = { belum: '#c9c9f3', '1_30': '#a3a3eb', '31_60': '#7d7de0', '61_90': '#5b5bd6', '90': '#3a3a9e' };
+const WARNA_AGING = { belum: '#c9c9f3', '1_7': '#a3a3eb', '8_30': '#7d7de0', '31_60': '#5b5bd6', '60': '#3a3a9e' };
 const KOLOM = {
   customer: 'Customer',
   so: 'Nomor SO',
@@ -20,7 +20,7 @@ function renderKpi(r) {
   const cair = r.nilai ? r.cash / r.nilai * 100 : 0;
   $('k-ots').textContent = rp(r.ots);
   $('k-ots-bar').style.width = `${Math.min(100, cair)}%`;
-  $('k-cash').innerHTML = `Cash in <b>${rp(r.cash)}</b> · ${pct1(cair)}`;
+  $('k-cash').innerHTML = `Terbayar <b>${rp(r.cash)}</b> · ${pct1(cair)}`;
   $('k-nilai').innerHTML = `Proforma <b>${rp(r.nilai)}</b>`;
   $('k-pi').textContent = fmtAngka.format(r.n_pi);
   $('k-pi-sub').textContent = `${fmtAngka.format(r.n_customer)} customer · ${fmtAngka.format(r.n_so)} SO · ${fmtAngka.format(r.n_project)} project`;
@@ -109,7 +109,7 @@ function htmlDetail(k) {
   if (d === 'muat') return `<tr class="detail-row"><td colspan="8"><div class="loading">Memuat…</div></td></tr>`;
   return `<tr class="detail-row"><td colspan="8"><div class="detail-box"><div class="table-wrap"><table class="tbl">
     <thead><tr><th>Proforma</th><th>SO</th>${state.by !== 'customer' ? '' : '<th>Project</th>'}<th>Tipe</th><th>Posting</th><th>Due date</th>
-      <th class="num">Proforma</th><th class="num">Cash in</th><th class="num">Outstanding</th><th>Telat</th></tr></thead>
+      <th class="num">Proforma</th><th class="num">Terbayar</th><th class="num">Outstanding</th><th>Telat</th></tr></thead>
     <tbody>${d.map(r => `<tr>
       <td><b>${esc(r.no)}</b></td><td>${teks(r.so_no)}</td>${state.by !== 'customer' ? '' : `<td>${teks(r.project_code)}</td>`}
       <td>${teks(r.tipe)}</td><td>${tanggal(r.posting_date)}</td><td>${tanggal(r.due_date)}</td>
@@ -130,8 +130,8 @@ function renderTabel() {
   const maks = Math.max(...d.rows.map(r => r.ots), 1);
   $('tbl-ots').innerHTML = `
     <thead><tr>
-      ${th('nama', KOLOM[d.by])}${th('n_pi', 'Proforma', 'num')}${th('nilai', 'Nilai proforma', 'num')}<th class="num">Cash in</th>
-      ${th('pct', 'Terbayar')}${th('ots', 'Outstanding', 'num')}<th class="num">Lewat tempo</th>${th('telat', 'Telat terlama')}
+      ${th('nama', KOLOM[d.by])}${th('n_pi', 'Proforma', 'num')}${th('nilai', 'Nilai proforma', 'num')}<th class="num">Terbayar</th>
+      ${th('pct', '%')}${th('ots', 'Outstanding', 'num')}<th class="num">Lewat tempo</th>${th('telat', 'Telat terlama')}
     </tr></thead>
     <tbody>${d.rows.map(r => `
       <tr class="ots-row${state.buka.has(r.kunci) ? ' buka' : ''}" data-kunci="${esc(r.kunci)}" tabindex="0">
