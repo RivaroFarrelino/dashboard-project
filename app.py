@@ -1679,27 +1679,28 @@ def page_ots_piutang():
     return render_template("ots_piutang.html", active="ots_piutang")
 
 
+OTS_MULAI = date(2025, 1, 1)
+OTS_KECUALI = (
+    "PI/AA/AST/23/10/131", "PI/AA/AST/23/10/133", "PI/AA/AST/23/10/135", "PI/AA/AST/24/01/445", "PI/AA/AST/24/03/084",
+)
 SQL_OTS = (
     "SELECT b.*, b.nilai - b.cash AS ots FROM ("
     "SELECT h.no, h.nomor_so AS so_no, h.posting_date, h.due_date, h.proforma_type AS tipe, h.brand, "
     "COALESCE(NULLIF(TRIM(h.sell_to_customer_name), ''), s.sell_to_customer_name) AS customer, "
     "s.project_code, s.project_name, s.sales_dim5 AS sales, "
-    "COALESCE(pl.nilai, 0) * IF(h.kurs > 0, h.kurs, 1) AS nilai, "
-    "COALESCE(ci.cash, 0) + COALESCE(ni.n, 0) - COALESCE(nx.n, 0) AS cash "
+    "pl.nilai, COALESCE(h.proforma_amount_paid_bc, 0) AS cash "
     "FROM bc_proforma_header h "
-    "LEFT JOIN bc_sales_header s ON s.no = h.nomor_so "
-    "LEFT JOIN (SELECT document_no, SUM(amount_ori) AS nilai, SUM(line_amount) AS la FROM bc_proforma_line GROUP BY document_no) pl "
+    "JOIN (SELECT document_no, SUM(line_amount) AS nilai, "
+    "MAX(item_no REGEXP '^SALES-.+-(PL|THP)$') AS tahap FROM bc_proforma_line GROUP BY document_no) pl "
     "ON pl.document_no = h.no "
-    "LEFT JOIN (SELECT document_no, SUM(amount) AS cash FROM bc_cashier_in_line WHERE brand IN %s GROUP BY document_no) ci "
-    "ON ci.document_no = h.no "
-    "LEFT JOIN (SELECT target_pi, SUM(amount) AS n FROM app_nopay_alloc WHERE amount > 0 GROUP BY target_pi) ni ON ni.target_pi = h.no "
-    "LEFT JOIN (SELECT source_pi, SUM(amount) AS n FROM app_nopay_alloc WHERE amount > 0 GROUP BY source_pi) nx ON nx.source_pi = h.no "
-    "WHERE h.brand IN %s AND h.missing_in_bc_since IS NULL AND NOT (h.is_batal = 1 AND COALESCE(pl.la, 0) >= 0)"
-    ") b WHERE b.nilai > 0 AND b.nilai - b.cash > 1"
+    "LEFT JOIN bc_sales_header s ON s.no = h.nomor_so "
+    "WHERE h.brand IN %s AND h.missing_in_bc_since IS NULL AND pl.tahap = 1 AND h.posting_date >= %s "
+    "AND h.no NOT IN %s"
+    ") b WHERE b.nilai - b.cash > 0"
 )
 OTS_TTL = 60
-OTS_AGING = (("belum", "Belum jatuh tempo"), ("1_30", "1–30 hari"), ("31_60", "31–60 hari"),
-             ("61_90", "61–90 hari"), ("90", "> 90 hari"))
+OTS_AGING = (("belum", "Not due"), ("1_7", "1–7 hari"), ("8_30", "8–30 hari"),
+             ("31_60", "31–60 hari"), ("60", "> 60 hari"))
 OTS_BY = {
     "customer": lambda r: r["customer"] or "(tanpa customer)",
     "so": lambda r: r["so_no"] or "(tanpa SO)",
@@ -1715,38 +1716,15 @@ def _data_ots():
     if ada_ and time.monotonic() - ada_[0] < OTS_TTL:
         return ada_[1]
     mulai = time.monotonic()
-    mentah = db.query(SQL_OTS, (merk_in(), merk_in()))
-    so_list = sorted({r["so_no"] for r in mentah if r["so_no"]})
-    sisa_so = {}
-    for i in range(0, len(so_list), 500):
-        bagian = so_list[i:i + 500]
-        for x in db.query(
-            "SELECT h.no, h.contract_amount, c.paid, c.lunas_date FROM bc_sales_header h "
-            "LEFT JOIN app_calc_so c ON c.so_no = h.no WHERE h.no IN (" + ", ".join(["%s"] * len(bagian)) + ")",
-            bagian,
-        ):
-            kontrak, paid = float(x["contract_amount"] or 0), float(x["paid"] or 0)
-            sisa_so[x["no"]] = 0.0 if x["lunas_date"] else max(0.0, kontrak - paid) if kontrak > 0 else None
-    for r in mentah:
+    rows = db.query(SQL_OTS, (merk_in(), OTS_MULAI, OTS_KECUALI))
+    for r in rows:
         r["nilai"], r["cash"], r["ots"] = float(r["nilai"] or 0), float(r["cash"] or 0), float(r["ots"] or 0)
-    mentah.sort(key=lambda r: (r["posting_date"] or date.min, r["no"]), reverse=True)
-    rows = []
-    for r in mentah:
-        batas = sisa_so.get(r["so_no"])
-        if batas is not None:
-            if batas <= 1:
-                continue
-            if r["ots"] > batas:
-                r["cash"] += r["ots"] - batas
-                r["ots"] = batas
-            sisa_so[r["so_no"]] = batas - r["ots"]
-        rows.append(r)
     hari_ini = date.today()
     for r in rows:
         telat = (hari_ini - r["due_date"]).days if r["due_date"] else 0
         r["telat"] = max(0, telat)
-        r["aging"] = ("belum" if telat <= 0 else "1_30" if telat <= 30 else "31_60" if telat <= 60
-                      else "61_90" if telat <= 90 else "90")
+        r["aging"] = ("belum" if telat <= 0 else "1_7" if telat <= 7 else "8_30" if telat <= 30
+                      else "31_60" if telat <= 60 else "60")
     if len(_cache_ots) > 20:
         _cache_ots.clear()
     _cache_ots[kunci] = (time.monotonic(), rows)
