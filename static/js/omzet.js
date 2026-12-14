@@ -177,7 +177,6 @@ function renderKpiDetail() {
   const baru = ev.filter(o => Number(o.ke) === 1).length;
   $('k-jml').textContent = fmtAngka.format(ev.length);
   $('k-jml-sub').textContent = `${baru} omzet diakui · ${ev.length - baru} perubahan · ${state.rows.length} SO`;
-  $('k-rata').innerHTML = ev.length ? ringkas(total / ev.length) : STRIP;
   const list = state.sales_list;
   $('k-sales').textContent = fmtAngka.format(list.length);
   if (state.satuBulan) {
