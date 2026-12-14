@@ -6,11 +6,17 @@
 
 <section id="pesan" class="alert" hidden></section>
 
+<div class="cek-atas">
 <div class="cek-tabs" role="tablist" aria-label="Kategori">
   <button type="button" class="cek-tab" role="tab" data-kat="sales">Sales<span class="cek-jml" data-jml="sales">–</span></button>
   <button type="button" class="cek-tab" role="tab" data-kat="arsitek">Arsitek<span class="cek-jml" data-jml="arsitek">–</span></button>
   <button type="button" class="cek-tab" role="tab" data-kat="kontraktor">Kontraktor<span class="cek-jml" data-jml="kontraktor">–</span></button>
 </div>
+<button type="button" class="cek-riwayat" id="tab-riwayat">
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Riwayat</button>
+</div>
+
+<div id="area-cek">
 
 <div class="filter-bar card">
   <div class="search search-sm">
@@ -30,6 +36,37 @@
     <div class="toolbar">
       <button class="btn-sm" id="btn-prev">‹ Sebelumnya</button>
       <button class="btn-sm" id="btn-next">Berikutnya ›</button>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<div id="area-riwayat" hidden>
+  <div class="filter-bar card">
+    <div class="search search-sm">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="r-cari" type="search" placeholder="Cari project, isi, atau user">
+    </div>
+    <select id="r-kat" class="r-pilih" aria-label="Kategori">
+      <option value="">Semua kategori</option>
+      <option value="sales">Sales</option>
+      <option value="arsitek">Arsitek</option>
+      <option value="kontraktor">Kontraktor</option>
+    </select>
+    <a class="btn" id="r-unduh" href="/api/data-bermasalah/riwayat/export">
+      <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Excel</a>
+  </div>
+  <div class="card">
+    <div class="table-wrap">
+      <table class="tbl tbl-riwayat" id="tbl-riwayat"></table>
+    </div>
+    <div class="pager">
+      <span class="muted small" id="r-info"></span>
+      <div class="toolbar">
+        <button class="btn-sm" id="r-prev">‹ Sebelumnya</button>
+        <button class="btn-sm" id="r-next">Berikutnya ›</button>
+      </div>
     </div>
   </div>
 </div>
