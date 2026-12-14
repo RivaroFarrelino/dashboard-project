@@ -1180,3 +1180,19 @@ button.km-status.sudah:hover::before { background: var(--red); }
 .kc-buka svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .km-closing { gap: 10px; }
 #om-tutup[hidden] { display: none; }
+.cek-atas { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.cek-atas .cek-tabs { margin-bottom: 0; }
+.cek-riwayat { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); font: inherit; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; transition: color .15s, background .15s, border-color .15s; }
+.cek-riwayat:hover { color: var(--text); }
+.cek-riwayat.aktif { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.cek-riwayat svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cek-tab.redup .cek-jml { opacity: .7; }
+.r-pilih { height: 38px; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 13px; color: var(--text); background: var(--surface); cursor: pointer; }
+#r-unduh { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+#r-unduh svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tbl-riwayat .nowrap { white-space: nowrap; }
+.tbl-riwayat .r-isi { max-width: 420px; font-size: 13px; }
+.r-status { font-size: 12px; font-weight: 600; color: var(--green); }
+.r-status.batal { color: var(--muted); }
+.tbl-riwayat tr.r-batal td { color: var(--muted); }
+@media (max-width: 720px) { .cek-riwayat { margin-left: 0; } }
