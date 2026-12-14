@@ -1131,6 +1131,10 @@ def _buat_proforma(so_no, usul, amount, tipe, batch, oleh, line_no=()):
         "brand": brand,
         "series": cfg["pi_series"],
         "lanjut": {"External_Document_No": usul["ext_doc"], "WorkDescription": work},
+        "dimensi": {f"dim{n}": v or "" for n, v in (
+            (3, usul.get("dim3_code")), (4, usul.get("dim4_code")), (5, usul.get("sales_dim5")),
+            (6, usul.get("pmsm_dim6")), (7, usul.get("arsitek_dim7")), (8, usul.get("kontraktor_dim8")),
+        )},
         "header": {
             "Sell_to_Customer_No": usul.get("customer_no"),
             "Nomor_SO": so_no,
