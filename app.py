@@ -306,9 +306,7 @@ def api_projects_opsi():
     return jsonify(sales=[r["sales"] for r in sales], tahun=[r["tahun"] for r in tahun])
 
 
-@app.get("/api/projects/daftar")
-def api_projects_daftar():
-    a = request.args
+def _sql_daftar(a):
     having, params = [], [merk_in()]
     q = a.get("q", "").strip()[:100]
     if q:
@@ -331,13 +329,23 @@ def api_projects_daftar():
         else:
             having.append("SUM(YEAR(" + TGL_SO + ") = %s) > 0")
             params.append(int(tahun))
-    sql = SQL_DAFTAR + ("HAVING " + " AND ".join(having) + " " if having else "")
-    if a.get("hitung") == "1":
-        return jsonify(total=db.query_one("SELECT COUNT(*) AS n FROM (" + sql + ") x", params)["n"])
+    return SQL_DAFTAR + ("HAVING " + " AND ".join(having) + " " if having else ""), params
+
+
+def _urut_daftar(a):
     kolom = [k for k in a.get("urut", "").split(",") if k in URUT_DAFTAR][:3] or ["so_terakhir"]
     arah = a.get("arah", "").split(",")
-    urut = ", ".join(
+    return ", ".join(
         f"{URUT_DAFTAR[k]} {'ASC' if i < len(arah) and arah[i] == 'asc' else 'DESC'}" for i, k in enumerate(kolom))
+
+
+@app.get("/api/projects/daftar")
+def api_projects_daftar():
+    a = request.args
+    sql, params = _sql_daftar(a)
+    if a.get("hitung") == "1":
+        return jsonify(total=db.query_one("SELECT COUNT(*) AS n FROM (" + sql + ") x", params)["n"])
+    urut = _urut_daftar(a)
     try:
         halaman = max(1, int(a.get("halaman", "1")))
     except ValueError:
@@ -356,6 +364,31 @@ def api_projects_daftar():
     for r in rows:
         r.pop("total", None)
     return jsonify(rows=rows, total=total, halaman=halaman, ukuran=UKURAN_DAFTAR)
+
+
+@app.get("/api/projects/export")
+def api_projects_export():
+    sql, params = _sql_daftar(request.args)
+    rows = db.query("SELECT x.* FROM (" + sql + ") x ORDER BY " + _urut_daftar(request.args) + ", kode LIMIT %s",
+                    params + [MAKS_BARIS_XLSX])
+    kolom = ["Kode Project", "Nama Project", "Customer", "Sales", "Jumlah SO", "Kontrak", "Paid", "% Paid",
+             "% FG Finish", "% Shipment", "Sisa OTS", "SO Terakhir"]
+    pct = lambda v: round(float(v), 2) if v is not None else None
+    tab = {0: [], 1: [], 2: []}
+    for r in rows:
+        tab.get(int(r["status"] or 0), tab[1]).append([
+            r["kode"], r["nama"], r["customer"], r["sales"], r["jml_so"], r["kontrak"], r["paid"], pct(r["pct_paid"]),
+            pct(r["pct_fg"]), pct(r["pct_ship"]), r["sisa_ots"],
+            r["so_terakhir"].isoformat() if r["so_terakhir"] else "",
+        ])
+    log.info("Export project %s: belum %s, progress %s, selesai %s oleh %s", merk_in(), len(tab[0]), len(tab[1]),
+             len(tab[2]), g.user["username"] if g.user else "-")
+    return _kirim_xlsx(
+        [{"nama": "Belum", "kolom": kolom, "baris": tab[0]},
+         {"nama": "Progress", "kolom": kolom, "baris": tab[1]},
+         {"nama": "Selesai", "kolom": kolom, "baris": tab[2]}],
+        f"Project {GRUP_BRAND.get(grup_merk(), {}).get('nama', merk())} {date.today().isoformat()}",
+    )
 
 
 def _is_valas(kode):
