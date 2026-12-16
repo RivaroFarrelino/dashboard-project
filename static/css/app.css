@@ -1196,3 +1196,4 @@ button.km-status.sudah:hover::before { background: var(--red); }
 .r-status.batal { color: var(--muted); }
 .tbl-riwayat tr.r-batal td { color: var(--muted); }
 @media (max-width: 720px) { .cek-riwayat { margin-left: 0; } }
+a.btn-filter { text-decoration: none; }
