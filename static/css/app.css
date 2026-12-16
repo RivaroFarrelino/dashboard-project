@@ -241,9 +241,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 .modal { position: fixed; inset: 0; background: rgba(20, 24, 40, .45); display: grid; place-items: center; padding: 20px; z-index: 50; }
 .modal[hidden] { display: none; }
-.modal-box { background: var(--surface); border-radius: 18px; width: min(1180px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(20, 24, 40, .25); }
+.modal-box { background: var(--surface); border-radius: 18px; width: min(1180px, 100%); min-width: 0; max-width: 100%; max-height: calc(100vh - 40px); display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(20, 24, 40, .25); }
 .modal-head { display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 22px; border-bottom: 1px solid var(--border); }
-.modal-body { padding: 18px 22px 22px; overflow-y: auto; }
+.modal-body { padding: 18px 22px 22px; overflow-y: auto; overflow-x: hidden; min-width: 0; }
+.modal-body .table-wrap { max-width: 100%; overflow-x: auto; }
 .mini-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .mini-kpi div { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
 .mini-kpi span { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
