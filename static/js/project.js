@@ -316,6 +316,8 @@ async function muatDaftar() {
   tbl.classList.add('memuat');
   const p = new URLSearchParams(daftar.qs);
   setUrut(p);
+  p.delete('halaman');
+  $('btn-excel').href = `/api/projects/export?${p}`;
   p.set('halaman', daftar.halaman);
   try {
     const data = await ambilJson(`/api/projects/daftar?${p}`);
