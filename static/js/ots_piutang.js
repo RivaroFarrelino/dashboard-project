@@ -44,12 +44,16 @@ function renderAging(list) {
 function renderTren(list, lama) {
   const el = $('chart-tren');
   $('tren-sub').textContent = lama.n ? `${rp(lama.ots)} sebelum ${bulan(list[0].bulan)}` : '';
-  const W = 560, H = 240, padL = 64, padR = 8, padT = 12, padB = 28;
+  if (!el.dataset.lebar) window.addEventListener('resize', () => { if (Number(el.dataset.lebar) !== el.clientWidth) renderTren(el.seri, el.lama); });
+  el.seri = list;
+  el.lama = lama;
+  el.dataset.lebar = el.clientWidth;
+  const W = Math.max(el.clientWidth, 280), H = Math.round(Math.min(300, Math.max(220, W * 0.43))), padL = 56, padR = 8, padT = 12, padB = 28;
   const maks = Math.max(...list.map(x => x.ots), 1);
   const skala = v => padT + (maks - v) / maks * (H - padT - padB);
   const y0 = skala(0);
   const slot = (W - padL - padR) / list.length;
-  const lebar = Math.min(26, slot - 8);
+  const lebar = Math.max(4, Math.min(40, slot * 0.6));
   let grid = '';
   for (let i = 0; i <= 4; i++) {
     const v = maks / 4 * i;
@@ -66,10 +70,10 @@ function renderTren(list, lama) {
     return `<g class="bar-g aktif" data-i="${i}">
       <rect x="${padL + i * slot}" y="${padT}" width="${slot}" height="${H - padT - padB}" class="hit"/>
       ${path ? `<path d="${path}" class="bar"/>` : ''}
-      <text x="${bx + lebar / 2}" y="${y0 + 16}" class="axis" text-anchor="middle">${NAMA_BULAN[Number(m) - 1]}${m === '01' || i === 0 ? ` ${y.slice(2)}` : ''}</text>
+      <text x="${bx + lebar / 2}" y="${y0 + 16}" class="axis" text-anchor="middle">${NAMA_BULAN[Number(m) - 1]}${slot >= 40 && (m === '01' || i === 0) ? ` ${y.slice(2)}` : ''}</text>
     </g>`;
   }).join('');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Outstanding per bulan proforma">${grid}<line x1="${padL}" x2="${W - padR}" y1="${y0}" y2="${y0}" class="base"/>${bars}</svg><div class="tip" hidden></div>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Outstanding per bulan proforma">${grid}<line x1="${padL}" x2="${W - padR}" y1="${y0}" y2="${y0}" class="base"/>${bars}</svg><div class="tip" hidden></div>`;
   const tip = el.querySelector('.tip');
   el.querySelectorAll('.bar-g').forEach(g => {
     const x = list[Number(g.dataset.i)];
