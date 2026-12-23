@@ -137,6 +137,12 @@ function kirimJson(url, body) {
 })();
 
 (() => {
+  const nav = document.querySelector('.nav');
+  const aktif = nav && nav.querySelector('.nav-item.active');
+  if (aktif && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = aktif.offsetLeft - nav.offsetLeft - (nav.clientWidth - aktif.offsetWidth) / 2;
+})();
+
+(() => {
   const wadah = document.getElementById('merk');
   if (!wadah) return;
   const btn = document.getElementById('merk-btn');
@@ -262,7 +268,11 @@ function pilihBulan(el, opsi) {
   function buka(ya) {
     pop.hidden = !ya;
     tombol.setAttribute('aria-expanded', ya ? 'true' : 'false');
-    if (ya) { st.tahun = Number(st.nilai.slice(0, 4)); render(); }
+    if (!ya) return;
+    st.tahun = Number(st.nilai.slice(0, 4));
+    render();
+    pop.classList.remove('kiri');
+    pop.classList.toggle('kiri', pop.getBoundingClientRect().left < 8);
   }
   tombol.addEventListener('click', () => buka(pop.hidden));
   el.addEventListener('click', e => {
