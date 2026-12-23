@@ -218,7 +218,7 @@ function renderChart() {
       : `M${x},${y} V${y + h - r} Q${x},${y + h} ${x + r},${y + h} H${x + lebarBar - r} Q${x + lebarBar},${y + h} ${x + lebarBar},${y + h - r} V${y} Z`;
     const aktif = s.bulan >= bDari && s.bulan <= bSampai;
     const [th, bl] = s.bulan.split('-');
-    const label = `${NAMA_BULAN[Number(bl) - 1]}${bl === '01' || i === 0 ? ` ’${th.slice(2)}` : ''}`;
+    const label = `${NAMA_BULAN[Number(bl) - 1]}${lebarSlot >= 40 && (bl === '01' || i === 0) ? ` ’${th.slice(2)}` : ''}`;
     return `<g class="bar-g ${aktif ? 'aktif' : ''}" data-bulan="${s.bulan}" data-nilai="${s.nilai}">
       <rect x="${padL + i * lebarSlot}" y="${padT}" width="${lebarSlot}" height="${H - padT - padB}" class="hit"/>
       ${s.nilai ? `<path d="${path}" class="bar ${s.nilai < 0 ? 'neg' : ''}"/>` : ''}
