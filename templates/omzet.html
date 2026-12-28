@@ -3,7 +3,7 @@
 <header class="page-head km-head">
   <div>
     <h1>Omzet</h1>
-    <p class="muted">Omzet diakui saat pembayaran mencapai 30% kontrak. Perubahan kontrak masuk ke bulan yang belum di-closing.</p>
+    <p class="muted">{% if grup_kode == 'MAX' %}Omzet diakui sesuai Order Date SO.{% else %}Omzet diakui saat pembayaran mencapai 30% kontrak. Perubahan kontrak masuk ke bulan yang belum di-closing.{% endif %}</p>
   </div>
   <div class="km-kanan">
     <div class="km-closing" id="om-closing" hidden>
