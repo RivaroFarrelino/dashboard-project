@@ -107,6 +107,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .merk-kode[data-b="CAR"] { background: #db2777; }
 .merk-kode[data-b="FOR"] { background: #059669; }
 .merk-kode[data-b="MAX"] { background: #0f8b8d; }
+.merk-kode[data-b="OBA"] { background: #2563eb; }
+.merk-kode[data-b="AKS"] { background: #b45309; }
+.merk-kode[data-b="QARAH"] { background: #7c3aed; }
 .f-brand { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .f-brand-grup { display: flex; flex-direction: column; gap: 4px; }
 .f-brand-isi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
