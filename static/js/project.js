@@ -751,6 +751,7 @@ async function bukaDokumen(so) {
       ['Proforma Paid', angka(s.paid)],
       ...(Number(s.nopay_in) ? [['NO-PAY In', angka(s.nopay_in)]] : []),
       ...(Number(s.nopay_out) ? [['NO-PAY Out', angka(s.nopay_out)]] : []),
+      ...(Number(s.paid_minus) ? [['Proforma Minus', angka(s.paid_minus)]] : []),
       ['% Created / Kontrak', persen(s.pct_pi)],
       ['% Paid / Kontrak', persen(s.pct_paid)],
       ['Invoice Created', angka(s.invoice_created)],
