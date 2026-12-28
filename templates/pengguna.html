@@ -59,7 +59,7 @@
             <span class="muted small">{{ gr.nama }}</span>
             <div class="f-brand-isi">
               {% for b in gr.brand %}
-              <label class="merk-cb"><input type="checkbox" name="f-brand" value="{{ b }}"><span class="merk-kode" data-b="{{ b }}">{{ b }}</span><span>{{ daftar_brand[b].nama }}</span></label>
+              <label class="merk-cb"><input type="checkbox" name="f-brand" value="{{ b }}"><span class="merk-kode" data-b="{{ b }}">{{ daftar_brand[b].kode }}</span><span>{{ daftar_brand[b].nama }}</span></label>
               {% endfor %}
             </div>
           </div>
