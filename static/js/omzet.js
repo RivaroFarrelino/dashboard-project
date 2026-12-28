@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const state = { bulan: [], dari: '', sampai: '', sales: '', rows: [], sales_list: [], satuBulan: false, closing: null, noMuat: 0, noSeri: 0 };
+const state = { bulan: [], dari: '', sampai: '', sales: '', kanal: '', rows: [], sales_list: [], satuBulan: false, closing: null, noMuat: 0, noSeri: 0 };
 
 function tampilPesan(t) {
   $('pesan').textContent = t;
@@ -47,24 +47,29 @@ function isiKontrol() {
   if (state.sales && ![...sales.options].some(o => o.value === state.sales)) sales.add(new Option(state.sales, state.sales));
   sales.value = state.sales;
   sales.classList.toggle('ada', Boolean(state.sales));
+  if ($('f-kanal')) $('f-kanal').querySelectorAll('button').forEach(b => b.classList.toggle('aktif', b.dataset.v === state.kanal));
 }
 
 function simpanUrl() {
   const p = new URLSearchParams({ bulan: state.dari.slice(0, 7) });
   if (state.sales) p.set('sales', state.sales);
+  if (state.kanal) p.set('kanal', state.kanal);
   history.replaceState(null, '', `/omzet?${p}`);
 }
 
 async function muatSeri() {
   const no = ++state.noSeri;
-  const qs = state.sales ? `?sales=${encodeURIComponent(state.sales)}` : '';
-  const data = await ambilJson(`/api/omzet/bulan${qs}`);
+  const p = new URLSearchParams();
+  if (state.sales) p.set('sales', state.sales);
+  if (state.kanal) p.set('kanal', state.kanal);
+  const data = await ambilJson(`/api/omzet/bulan?${p}`);
   if (no === state.noSeri) state.bulan = data;
 }
 
 async function init() {
   const p = new URLSearchParams(location.search);
   state.sales = (p.get('sales') || '').trim();
+  state.kanal = $('f-kanal') && ['offline', 'online'].includes(p.get('kanal')) ? p.get('kanal') : '';
   try {
     await muatSeri();
   } catch (e) {
@@ -108,15 +113,18 @@ async function muat(seriBaru = false) {
     if (seriBaru) await muatSeri();
     if (no !== state.noMuat) return;
     const bl = state.sampai.slice(0, 7);
-    if (seriBaru || state.osBulan !== bl) { state.osBulan = bl; os.set(bl, state.sales); }
+    if (seriBaru || state.osBulan !== bl) { state.osBulan = bl; os.set(bl, state.sales, state.kanal); }
     renderKpiDasar();
     renderChart();
     const p = new URLSearchParams({ dari: state.dari, sampai: state.sampai });
     if (state.sales) p.set('sales', state.sales);
+    if (state.kanal) p.set('kanal', state.kanal);
     const data = await ambilJson(`/api/omzet?${p}`);
     if (no !== state.noMuat) return;
     state.rows = data.rows;
     state.sales_list = data.sales;
+    const pil = $('f-sales');
+    data.sales.forEach(s => { if (s.sales && ![...pil.options].some(o => o.value === s.sales)) pil.add(new Option(s.sales, s.sales)); });
     state.satuBulan = data.satu_bulan;
     renderKpiDetail();
     renderKota();
@@ -172,7 +180,10 @@ function renderKpiDetail() {
   const total = ev.reduce((a, o) => a + Number(o.nilai), 0);
   $('k-omzet').innerHTML = ringkas(total);
   const diakui = ev.filter(o => Number(o.ke) === 1).reduce((a, o) => a + Number(o.nilai), 0);
-  $('k-omzet-sub').textContent = `Diakui ${fmtAngka.format(diakui)} · Perubahan ${fmtAngka.format(total - diakui)}`;
+  const online = state.rows.filter(r => /^Online/.test(r.kanal || '')).flatMap(r => r.omzet.filter(o => o.masuk)).reduce((a, o) => a + Number(o.nilai), 0);
+  $('k-omzet-sub').textContent = $('f-kanal') && !state.kanal
+    ? `Offline ${fmtAngka.format(total - online)} · Online ${fmtAngka.format(online)}`
+    : `Diakui ${fmtAngka.format(diakui)} · Perubahan ${fmtAngka.format(total - diakui)}`;
   $('k-omzet').title = fmtAngka.format(total);
   const baru = ev.filter(o => Number(o.ke) === 1).length;
   $('k-jml').textContent = fmtAngka.format(ev.length);
@@ -350,7 +361,7 @@ async function aksiClosing(buka) {
 
 function barisCocok(r, q) {
   if (!q) return true;
-  return [r.so_no, r.customer, r.project_code, r.project_name, r.sales, r.arsitek, r.kontraktor, r.pmsm]
+  return [r.so_no, r.customer, r.project_code, r.project_name, r.kanal, r.sales, r.arsitek, r.kontraktor, r.pmsm]
     .some(v => String(v ?? '').toLowerCase().includes(q));
 }
 
@@ -365,6 +376,11 @@ function selOmzet(o) {
 
 const nilaiDiakui = r => r.omzet.filter(o => o.masuk && Number(o.ke) === 1).reduce((a, o) => a + Number(o.nilai), 0);
 
+const adaKanal = () => Boolean($('f-kanal')) && state.kanal !== 'offline';
+
+const selProject = r => (!r.project_code ? STRIP : /^Online/.test(r.kanal || '') ? esc(r.project_code)
+  : `<a href="/project?kode=${encodeURIComponent(r.project_code)}">${esc(r.project_code)}</a>`);
+
 const barisBaru = q => state.rows.filter(r => r.status !== 'PERUBAHAN' && barisCocok(r, q));
 
 function renderTabel() {
@@ -377,6 +393,7 @@ function renderTabel() {
     return;
   }
   const n = jumlahKolomOmzet(rows);
+  const kanal = adaKanal();
   const headOmzet = Array.from({ length: n }, (_, i) => `<th class="num">${labelOmzet(i)}</th>`).join('');
   const body = rows.map(r => {
     const ubah = r.status === 'PERUBAHAN';
@@ -384,9 +401,10 @@ function renderTabel() {
     <tr>
       <td class="beku"><b>${esc(r.so_no)}</b></td>
       <td class="beku beku-teks" title="${esc(r.customer || '')}">${teks(r.customer)}</td>
-      <td class="beku">${r.project_code ? `<a href="/project?kode=${encodeURIComponent(r.project_code)}">${esc(r.project_code)}</a>` : STRIP}</td>
+      <td class="beku">${selProject(r)}</td>
       <td class="beku beku-akhir beku-teks" title="${esc(r.project_name || '')}">${teks(r.project_name)}</td>
       <td>${ubah ? '<span class="status-omzet ubah">Perubahan</span>' : '<span class="status-omzet baru">Baru</span>'}</td>
+      ${kanal ? `<td>${teks(r.kanal)}</td>` : ''}
       <td class="num">${angka(r.kontrak)}</td>
       <td>${ubah ? '' : teks(r.top)}</td>
       <td class="num">${ubah ? '' : angka(r.cash_in)}</td>
@@ -401,12 +419,12 @@ function renderTabel() {
   }).join('');
   $('tbl-omzet').innerHTML = `
     <thead><tr>
-      <th class="beku">No SO</th><th class="beku">Customer</th><th class="beku">Kode Project</th><th class="beku beku-akhir">Nama Project</th><th>Status</th><th class="num">Kontrak</th>
+      <th class="beku">No SO</th><th class="beku">Customer</th><th class="beku">Kode Project</th><th class="beku beku-akhir">Nama Project</th><th>Status</th>${kanal ? '<th>Kanal</th>' : ''}<th class="num">Kontrak</th>
       <th>TOP</th><th class="num">Cash In</th><th class="num">OTS</th>
       ${headOmzet}<th class="num sep">Omzet Diakui ${esc(labelPeriode())}</th><th>Sales</th><th>Arsitek</th><th>Kontraktor</th><th>PMSM</th>
     </tr></thead>
     <tbody>${body}</tbody>
-    <tfoot><tr><td class="beku beku-akhir" colspan="4"><b>Total</b></td><td colspan="5"></td><td colspan="${n}"></td><td class="num sep"><b>${angka(total)}</b></td><td colspan="4"></td></tr></tfoot>`;
+    <tfoot><tr><td class="beku beku-akhir" colspan="4"><b>Total</b></td><td colspan="${kanal ? 6 : 5}"></td><td colspan="${n}"></td><td class="num sep"><b>${angka(total)}</b></td><td colspan="4"></td></tr></tfoot>`;
   bekukanKolom($('tbl-omzet'));
 }
 
@@ -415,6 +433,7 @@ const urutTerbaru = (a, b) => String(b.o.tanggal).localeCompare(String(a.o.tangg
 function urlBulan(b) {
   const p = new URLSearchParams({ bulan: b });
   if (state.sales) p.set('sales', state.sales);
+  if (state.kanal) p.set('kanal', state.kanal);
   return `/omzet?${p}`;
 }
 
@@ -435,7 +454,7 @@ function renderPerubahan() {
     <tr>
       <td class="beku"><b>${esc(r.so_no)}</b></td>
       <td class="beku beku-teks" title="${esc(r.customer || '')}">${teks(r.customer)}</td>
-      <td class="beku">${r.project_code ? `<a href="/project?kode=${encodeURIComponent(r.project_code)}">${esc(r.project_code)}</a>` : STRIP}</td>
+      <td class="beku">${selProject(r)}</td>
       <td class="beku beku-akhir beku-teks" title="${esc(r.project_name || '')}">${teks(r.project_name)}</td>
       <td>${labelOmzet(Number(o.ke) - 1)}</td>
       <td>${bulan(o.bulan)}</td>
@@ -472,7 +491,8 @@ async function unduhExcel() {
   const angkaX = v => (ada(v) && v !== '' ? Number(v) : '');
   const umum = r => [r.so_no, r.customer ?? '', r.project_code ?? '', r.project_name ?? '', angkaX(r.kontrak), r.top ?? '',
     angkaX(r.cash_in), angkaX(r.ots)];
-  const akhir = r => [r.sales ?? '', r.arsitek ?? '', r.kontraktor ?? '', r.pmsm ?? ''];
+  const kanal = adaKanal();
+  const akhir = r => [r.sales ?? '', r.arsitek ?? '', r.kontraktor ?? '', r.pmsm ?? '', ...(kanal ? [r.kanal ?? ''] : [])];
   const baru = barisBaru(q).map(r => ['Omzet Baru', ...umum(r), 'Omzet Diakui', r.omzet[0] ? bulan(r.omzet[0].bulan) : '', nilaiDiakui(r), ...akhir(r)]);
   const ev = state.rows.filter(r => barisCocok(r, q)).flatMap(r =>
     r.omzet.filter(o => o.masuk && Number(o.ke) > 1).map(o => ({ r, o })));
@@ -480,13 +500,13 @@ async function unduhExcel() {
   const ubah = ev.map(({ r, o }) => ['Perubahan Omzet', ...umum(r), labelOmzet(Number(o.ke) - 1), bulan(o.bulan), Number(o.nilai), ...akhir(r)]);
   const baris = [...baru, ...ubah];
   const kolom = ['Status', 'No SO', 'Customer', 'Kode Project', 'Nama Project', 'Kontrak', 'TOP', 'Cash In', 'OTS', 'Omzet', 'Bulan',
-    'Nilai Omzet', 'Sales', 'Arsitek', 'Kontraktor', 'PMSM'];
+    'Nilai Omzet', 'Sales', 'Arsitek', 'Kontraktor', 'PMSM', ...(kanal ? ['Kanal'] : [])];
   const total = kolom.map((k, i) => (i === 0 ? 'Total' : k === 'Nilai Omzet' ? baris.reduce((a, x) => a + Number(x[11] || 0), 0) : ''));
   const sheets = [{ nama: `Omzet ${labelPeriode()}`, kolom, baris, total: baris.length ? total : null }];
   const b = $('unduh-xlsx');
   b.disabled = true;
   try {
-    await unduhXlsx(`omzet-astral-${bulanTunggal() || `${state.dari}_${state.sampai}`}${state.sales ? `-${state.sales.replace(/[^A-Za-z0-9]+/g, '_')}` : ''}`, sheets);
+    await unduhXlsx(`omzet-${$('f-kanal') ? `alphamax${state.kanal ? `-${state.kanal}` : ''}` : 'astral'}-${bulanTunggal() || `${state.dari}_${state.sampai}`}${state.sales ? `-${state.sales.replace(/[^A-Za-z0-9]+/g, '_')}` : ''}`, sheets);
   } catch (e) {
     tampilPesan(e.message);
   } finally {
@@ -508,6 +528,12 @@ document.addEventListener('DOMContentLoaded', () => {
   $('om-closing-info').addEventListener('click', e => { if (e.target.closest('#om-buka')) aksiClosing(true); });
   $('f-sales').addEventListener('change', e => {
     state.sales = e.target.value;
+    muat(true);
+  });
+  if ($('f-kanal')) $('f-kanal').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.dataset.v === state.kanal) return;
+    state.kanal = b.dataset.v;
     muat(true);
   });
   os = OmzetSales($('os-omzet'));
