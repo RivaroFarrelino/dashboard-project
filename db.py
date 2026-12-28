@@ -1,7 +1,12 @@
 import os
+import re
 
 import pymysql
 from flask import g
+
+
+TANDA = re.compile(r"~(OBA|AKS|QRH)$")
+KOLOM_TANDA = ("item_no", "psi_no")
 
 
 def get_db():
@@ -25,7 +30,13 @@ def get_db():
 def query(sql, params=None):
     with get_db().cursor() as cur:
         cur.execute(sql, params)
-        return cur.fetchall()
+        rows = cur.fetchall()
+    kolom = [k for k in KOLOM_TANDA if rows and k in rows[0]]
+    for r in rows if kolom else ():
+        for k in kolom:
+            if isinstance(r[k], str):
+                r[k] = TANDA.sub("", r[k])
+    return rows
 
 
 def query_one(sql, params=None):
