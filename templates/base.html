@@ -22,7 +22,7 @@
       </div>
       <div class="merk" id="merk" data-grup="{{ grup_kode }}" data-pilih="{{ brand_pilih|join(',') }}">
         <button type="button" class="merk-btn" id="merk-btn" aria-haspopup="true" aria-expanded="false" aria-controls="merk-menu">
-          <span class="merk-teks"><span class="merk-label">{% if brand_semua %}Brand{% else %}{{ brand_pilih|join(', ') }}{% endif %}</span><span class="merk-nama">{{ grup_nama }}</span></span>
+          <span class="merk-teks"><span class="merk-label">{% if brand_semua %}Brand{% else %}{{ brand_teks }}{% endif %}</span><span class="merk-nama">{{ grup_nama }}</span></span>
           <svg class="merk-panah" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></svg>
         </button>
         <div class="merk-menu" id="merk-menu" aria-label="Pilih brand" hidden>
@@ -34,7 +34,7 @@
           {% if gr.brand|length > 1 %}
           <div class="merk-anak" data-grup="{{ gk }}">
             {% for b in gr.brand %}
-            <label class="merk-cb"><input type="checkbox" value="{{ b }}"{% if gk == grup_kode and b in brand_pilih %} checked{% endif %}><span class="merk-kode" data-b="{{ b }}">{{ b }}</span><span>{{ daftar_brand[b].nama }}</span></label>
+            <label class="merk-cb"><input type="checkbox" value="{{ b }}"{% if gk == grup_kode and b in brand_pilih %} checked{% endif %}><span class="merk-kode" data-b="{{ b }}">{{ daftar_brand[b].kode }}</span><span>{{ daftar_brand[b].nama }}</span></label>
             {% endfor %}
           </div>
           {% endif %}
