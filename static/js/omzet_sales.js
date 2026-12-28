@@ -1,5 +1,5 @@
 function OmzetSales(el, awal, opsi = {}) {
-  const st = { bulan: awal || '', sales: '', cache: {}, no: 0 };
+  const st = { bulan: awal || '', sales: '', kanal: '', cache: {}, no: 0 };
   const NAMA = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const KUNCI = '<svg class="os-kunci" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   const CEK = '<svg class="os-cek" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -28,10 +28,11 @@ function OmzetSales(el, awal, opsi = {}) {
   const $l = el.querySelector('.os-list');
 
   async function ambil(tahun) {
-    const kunci = `${tahun}|${st.sales}`;
+    const kunci = `${tahun}|${st.sales}|${st.kanal}`;
     if (!st.cache[kunci]) {
       const p = new URLSearchParams({ tahun });
       if (st.sales) p.set('sales', st.sales);
+      if (st.kanal) p.set('kanal', st.kanal);
       st.cache[kunci] = ambilJson(`/api/omzet/akumulasi?${p}`).catch(e => { delete st.cache[kunci]; throw e; });
     }
     return st.cache[kunci];
@@ -89,9 +90,10 @@ function OmzetSales(el, awal, opsi = {}) {
   });
 
   return {
-    set(bulan, sales) {
+    set(bulan, sales, kanal) {
       if (bulan) st.bulan = bulan;
       if (sales !== undefined) st.sales = sales;
+      if (kanal !== undefined) st.kanal = kanal;
       muat();
     },
     segarkan() { st.cache = {}; muat(); }
