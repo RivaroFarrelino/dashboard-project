@@ -571,9 +571,10 @@ def api_so_dokumen(so_no):
         "WHERE l.so_no = %s ORDER BY l.posting_date, l.psi_no",
         (so_no,),
     )
-    nopay = db.query_one("SELECT nopay_in, nopay_out FROM app_calc_so WHERE so_no = %s", (so_no,)) or {}
+    nopay = db.query_one("SELECT nopay_in, nopay_out, paid_minus FROM app_calc_so WHERE so_no = %s", (so_no,)) or {}
     so["nopay_in"] = nopay.get("nopay_in") or 0
     so["nopay_out"] = nopay.get("nopay_out") or 0
+    so["paid_minus"] = nopay.get("paid_minus") or 0
     alokasi = db.query(
         "SELECT target_pi, target_so, source_pi, source_so, ref, amount, tgl, sumber, "
         "IF(target_so = %s, 'IN', 'OUT') AS arah "
