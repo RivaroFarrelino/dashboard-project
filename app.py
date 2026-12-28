@@ -24,11 +24,16 @@ BRANDS = {
     "ASTA": {"nama": "Asta"},
     "CAR": {"nama": "Carra"},
     "FOR": {"nama": "Forise"},
-    "MAX": {"nama": "Alphamax", "pi_item": "SALES-ALPHAMAX-PL", "pi_lokasi": "FG-MAX", "pi_series": "PI-MAX"},
+    "MAX": {"nama": "Allure Alluminio", "kode": "AA", "pi_item": "SALES-ALPHAMAX-PL", "pi_lokasi": "FG-MAX", "pi_series": "PI-MAX"},
+    "OBA": {"nama": "Omnia Barak Amarisa"},
+    "AKS": {"nama": "Alpha Kencana Sejahtera"},
+    "QARAH": {"nama": "Qarah Elsali Karitu"},
 }
+for _k, _v in BRANDS.items():
+    _v.setdefault("kode", _k)
 GRUP_BRAND = {
     "AST": {"nama": "Astral", "logo": "ASTRAL", "brand": ("AST", "ASTA", "CAR", "FOR")},
-    "MAX": {"nama": "Alphamax", "logo": "MAX", "brand": ("MAX",)},
+    "MAX": {"nama": "Alphamax", "logo": "MAX", "brand": ("MAX", "OBA", "AKS", "QARAH")},
 }
 BRAND_AWAL = "AST"
 PESAN_GAGAL = "Data belum bisa dimuat. Coba lagi beberapa saat lagi."
@@ -152,7 +157,7 @@ def inject_globals():
     gk = grup_merk()
     pilih = merk_in()
     return {"brand_kode": merk(), "grup_kode": gk, "grup_nama": grup[gk]["nama"],
-            "brand_pilih": pilih, "brand_semua": len(pilih) == len(grup[gk]["brand"]), "daftar_grup": grup,
+            "brand_pilih": pilih, "brand_teks": ", ".join(BRANDS[b]["kode"] for b in pilih), "brand_semua": len(pilih) == len(grup[gk]["brand"]), "daftar_grup": grup,
             "semua_grup": GRUP_BRAND, "daftar_brand": BRANDS, "user": g.get("user"), "aset_v": ASET_VERSI,
             "notif_sales": _notif_sales()}
 
@@ -590,24 +595,6 @@ def _sales_arg(args):
     return args.get("sales", "").strip()[:50]
 
 
-GRUP_ONLINE = {"MAX"}
-SQL_ONLINE = (
-    "FROM bc_so_online o WHERE o.brand IN %s AND o.missing_in_bc_since IS NULL "
-    "AND o.order_date IS NOT NULL AND o.amount_including_vat <> 0 "
-)
-
-
-def _kanal_arg(args):
-    if grup_merk() not in GRUP_ONLINE:
-        return "offline"
-    kanal = args.get("kanal", "")
-    return kanal if kanal in ("offline", "online") else "semua"
-
-
-def _filter_online(sales):
-    return (merk_in(), sales) if sales else (merk_in(),), "AND o.sales_dim5 = %s " if sales else ""
-
-
 def _bulan_buka_brand():
     buka = {r["brand"]: _bulan_geser(r["bulan"], 1) for r in db.query(
         "SELECT brand, MAX(bulan) AS bulan FROM app_omzet_closing WHERE brand IN %s GROUP BY brand", (merk_in(),))}
@@ -626,8 +613,7 @@ def _tampil_omzet(brand, bln, buka):
 @app.get("/api/omzet/bulan")
 def api_omzet_bulan():
     sales = _sales_arg(request.args)
-    kanal = _kanal_arg(request.args)
-    rows = [] if kanal == "online" else db.query(
+    rows = db.query(
         "SELECT h.brand, o.bulan, SUM(o.nilai) AS omzet, COUNT(*) AS jml "
         "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no LEFT JOIN app_so_sales_omzet m ON m.so_no = o.so_no "
         "WHERE h.brand IN %s" + (" AND COALESCE(m.sales, h.sales_dim5) = %s" if sales else "") + " GROUP BY h.brand, o.bulan",
@@ -641,13 +627,6 @@ def api_omzet_bulan():
         x = hasil.setdefault(r["bulan"], {"bulan": r["bulan"], "omzet": 0, "jml": 0})
         x["omzet"] += r["omzet"] or 0
         x["jml"] += r["jml"] or 0
-    if kanal != "offline":
-        nilai, saring = _filter_online(sales)
-        for r in db.query("SELECT DATE_FORMAT(o.order_date, '%%Y-%%m') AS bulan, SUM(o.amount_including_vat) AS omzet, "
-                          "COUNT(*) AS jml " + SQL_ONLINE + saring + "GROUP BY bulan", nilai):
-            x = hasil.setdefault(r["bulan"], {"bulan": r["bulan"], "omzet": 0, "jml": 0})
-            x["omzet"] += r["omzet"] or 0
-            x["jml"] += r["jml"] or 0
     return jsonify(sorted(hasil.values(), key=lambda x: str(x["bulan"])))
 
 
@@ -667,10 +646,9 @@ def api_omzet():
     if (sampai - dari).days > 366 * 3:
         return jsonify(pesan="Periode maksimal 3 tahun."), 400
     sales = _sales_arg(a)
-    kanal = _kanal_arg(a)
     filter_sales = " AND COALESCE(m.sales, h.sales_dim5) = %s" if sales else ""
     p_sales = [sales] if sales else []
-    events = [] if kanal == "online" else db.query(
+    events = db.query(
         "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai, h.brand, h.sell_to_customer_name AS customer, h.project_code, "
         "h.project_name, h.contract_amount AS kontrak, COALESCE(m.sales, h.sales_dim5) AS sales, h.arsitek_dim7 AS arsitek, "
         "h.kontraktor_dim8 AS kontraktor, h.pmsm_dim6 AS pmsm, h.sell_to_city AS kota "
@@ -681,13 +659,14 @@ def api_omzet():
     )
     buka = _bulan_buka_brand()
     events = [e for e in events if _tampil_omzet(e["brand"], e["bulan"], buka)]
+    per_brand = grup_merk() == "MAX" and len(merk_in()) > 1
     per_so = {}
     for e in events:
         so = per_so.setdefault(e["so_no"], {
             key: e[key] for key in (
                 "so_no", "customer", "project_code", "project_name", "kontrak",
                 "sales", "arsitek", "kontraktor", "pmsm", "kota")
-        })
+        } | ({"brand": BRANDS[e["brand"]]["kode"]} if per_brand else {}))
         so.setdefault("omzet", []).append(
             {"ke": e["omzet_ke"], "tanggal": e["tanggal"], "bulan": e["bulan"], "nilai": e["nilai"],
              "masuk": dari <= e["tanggal"] <= sampai})
@@ -712,24 +691,6 @@ def api_omzet():
             x = info.get(r["so_no"]) or {}
             r["top"], r["cash_in"], r["ots"] = x.get("top"), x.get("paid"), x.get("sisa_ots")
             r["status"] = "BARU" if any(o["masuk"] and int(o["ke"]) == 1 for o in r["omzet"]) else "PERUBAHAN"
-    if kanal != "offline":
-        for r in rows:
-            r["kanal"] = "Offline"
-        nilai, saring = _filter_online(sales)
-        for x in db.query(
-            "SELECT o.company, o.no AS so_no, o.sell_to_customer_name AS customer, o.project_code, o.project_name, "
-            "o.amount_including_vat AS nilai, o.order_date AS tanggal, o.payment_terms_code AS top, o.sales_dim5 AS sales, "
-            "o.arsitek_dim7 AS arsitek, o.kontraktor_dim8 AS kontraktor, o.pmsm_dim6 AS pmsm, o.sell_to_city AS kota "
-            + SQL_ONLINE + saring + "AND o.order_date BETWEEN %s AND %s", list(nilai) + [dari, sampai],
-        ):
-            rows.append({
-                **{k: x[k] for k in ("so_no", "customer", "project_code", "project_name", "sales", "arsitek", "kontraktor",
-                                     "pmsm", "kota", "top")},
-                "kontrak": x["nilai"], "cash_in": None, "ots": None, "status": "BARU", "kanal": "Online " + x["company"],
-                "omzet": [{"ke": 1, "tanggal": x["tanggal"], "bulan": x["tanggal"].strftime("%Y-%m"), "nilai": x["nilai"], "masuk": True}],
-                "omzet_periode": float(x["nilai"]), "tanggal_periode": x["tanggal"],
-            })
-        rows.sort(key=lambda r: (r["tanggal_periode"], r["so_no"]), reverse=True)
     satu_bulan = (dari.year, dari.month) == (sampai.year, sampai.month)
     per_sales = {}
     for r in rows:
@@ -762,7 +723,8 @@ def api_omzet():
                 bool(g_) and g_.get("aturan") != "FLAT" and x["omzet"] >= float(g_.get("batas_omzet") or 0))
         daftar_sales.append(x)
     daftar_sales.sort(key=lambda x: -x["omzet"])
-    return jsonify(dari=dari, sampai=sampai, satu_bulan=satu_bulan, rows=rows, sales=daftar_sales)
+    return jsonify(dari=dari, sampai=sampai, satu_bulan=satu_bulan, rows=rows, sales=daftar_sales,
+                   brand=[BRANDS[b]["kode"] for b in merk_in()] if per_brand else [])
 
 
 PERIODE_HARI = {"30": 30, "90": 90, "180": 180}
@@ -773,7 +735,7 @@ FPPP_BRAND = {
     "I": "POL", "J": "MAX", "K": "POL", "L": "MAX", "M": "RAE", "N": "RAS", "O": "MAX", "P": "CAR",
     "Q": "CAR", "R": "POL", "S": "RSD", "T": "POL", "U": "MAX", "V": "ADE", "W": "ASTB", "X": "MAX", "Y": "ADS",
 }
-FPPP_KODE = "COALESCE(l.fppp_no, LEFT(l.item_no, 8))"
+FPPP_KODE = "COALESCE(l.fppp_no, LEFT(SUBSTRING_INDEX(l.item_no, '~', 1), 8))"
 _FPPP_HURUF = "FIELD(UPPER(LEFT(" + FPPP_KODE + ", 1)), " + ", ".join(f"'{k}'" for k in FPPP_BRAND) + ")"
 FPPP_NO = (
     f"IF({FPPP_KODE} REGEXP '^[A-Za-z][0-9]{{7}}$' AND {_FPPP_HURUF} > 0, "
@@ -3544,13 +3506,13 @@ def api_omzet_akumulasi():
     tutup = {r["bulan"]: {"oleh": r["closed_by"], "pada": r["pada"]} for r in db.query(
         "SELECT bulan, closed_by, DATE_FORMAT(closed_at, '%%Y-%%m-%%d') AS pada FROM app_omzet_closing "
         "WHERE brand = %s AND bulan LIKE %s ORDER BY bulan", (merk(), f"{tahun}-%"))}
-    kanal = _kanal_arg(request.args)
-    omzet_sales = {} if kanal == "online" else dict(aturan.omzet)
-    if kanal != "offline":
-        nilai, saring = _filter_online(sales)
-        for r in db.query("SELECT o.sales_dim5 AS sales, DATE_FORMAT(o.order_date, '%%Y-%%m') AS bulan, "
-                          "SUM(o.amount_including_vat) AS omzet " + SQL_ONLINE + saring
-                          + "AND YEAR(o.order_date) = %s GROUP BY o.sales_dim5, bulan", list(nilai) + [tahun]):
+    omzet_sales = dict(aturan.omzet)
+    lain = merk_in()[1:] if grup_merk() == "MAX" else ()
+    if lain:
+        for r in db.query(
+            "SELECT sales, bulan, SUM(omzet) AS omzet FROM v_omzet_sales WHERE brand IN %s AND bulan LIKE %s GROUP BY sales, bulan",
+            (lain, f"{tahun}-%"),
+        ):
             kunci = (r["sales"], r["bulan"])
             omzet_sales[kunci] = omzet_sales.get(kunci, Decimal(0)) + Decimal(r["omzet"] or 0)
     data = {}
