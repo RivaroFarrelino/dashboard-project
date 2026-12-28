@@ -10,6 +10,13 @@
       <div class="kc-info" id="om-closing-info" hidden></div>
       <button type="button" class="btn-utama btn-utama-auto" id="om-tutup"></button>
     </div>
+    {% if grup_kode == 'MAX' %}
+    <div class="segmen" id="f-kanal" role="group" aria-label="Kanal">
+      <button type="button" class="aktif" data-v="">Semua</button>
+      <button type="button" data-v="offline">Offline</button>
+      <button type="button" data-v="online">Online</button>
+    </div>
+    {% endif %}
     <div class="pil-select">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
       <select id="f-sales" aria-label="Sales"><option value="">Semua sales</option></select>
