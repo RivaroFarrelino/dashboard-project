@@ -54,7 +54,7 @@ function render() {
       <tr class="${r.is_active ? '' : 'redup'}" data-id="${r.id}">
         <td><b>${esc(r.nama)}</b>${saya ? ' <span class="muted small">(Anda)</span>' : ''}<span class="sub-sel">Dibuat ${tanggal(r.created_at)}${r.created_by ? ` oleh ${esc(r.created_by)}` : ''}</span></td>
         <td>${esc(r.username)}</td>
-        <td><span class="badge ${KELAS_PERAN[r.peran] || 'b-gray'}">${esc(LABEL_PERAN[r.peran] || r.peran)}</span>${r.peran === 'SALES' && r.brand_akses ? `<span class="sub-sel">${esc(r.brand_akses.split(',').join(', '))}</span>` : ''}</td>
+        <td><span class="badge ${KELAS_PERAN[r.peran] || 'b-gray'}">${esc(LABEL_PERAN[r.peran] || r.peran)}</span><span class="sub-sel">${esc(teksAkses(r))}</span></td>
         <td>${status.join(' ')}</td>
         <td>${waktu(r.last_login_at)}</td>
         <td class="aksi-sel">
@@ -88,10 +88,26 @@ function errorForm(t) {
 }
 
 const kotakBrand = () => [...document.querySelectorAll('input[name="f-brand"]')];
+const kodeBrand = b => {
+  const c = kotakBrand().find(x => x.value === b);
+  return c ? c.closest('label').querySelector('.merk-kode').textContent : b;
+};
+const teksAkses = r => {
+  if (r.peran === 'ADMIN' || (r.peran === 'FINANCE' && !r.brand_akses)) return 'Semua brand';
+  return (r.brand_akses || 'AST').split(',').map(kodeBrand).join(', ');
+};
 const brandDipilih = () => kotakBrand().filter(c => c.checked).map(c => c.value);
 
 function aturBrand() {
-  $('f-brand-wrap').hidden = $('f-peran').value !== 'SALES';
+  $('f-brand-wrap').hidden = $('f-peran').value === 'ADMIN';
+}
+
+function isiBrand() {
+  const simpan = state.edit && state.edit.brand_akses;
+  const sales = $('f-peran').value === 'SALES';
+  const akses = simpan ? simpan.split(',') : sales ? ['AST'] : null;
+  kotakBrand().forEach(c => { c.checked = !akses || akses.includes(c.value); });
+  aturBrand();
 }
 
 function bukaForm(r) {
@@ -105,9 +121,7 @@ function bukaForm(r) {
   $('f-peran').value = r ? r.peran : 'FINANCE';
   const saya = r && r.id === state.saya;
   $('f-peran').disabled = Boolean(saya);
-  const akses = r && r.brand_akses ? r.brand_akses.split(',') : ['AST'];
-  kotakBrand().forEach(c => { c.checked = akses.includes(c.value); });
-  aturBrand();
+  isiBrand();
   $('f-aktif-wrap').hidden = !r || saya;
   $('f-aktif').checked = r ? Boolean(r.is_active) : true;
   $('f-catatan').hidden = Boolean(r);
@@ -134,7 +148,7 @@ async function simpanForm(e) {
   }
   const peran = $('f-peran').value;
   const brand = brandDipilih();
-  if (peran === 'SALES' && !brand.length) { errorForm('Pilih minimal satu brand untuk Sales.'); return; }
+  if (peran !== 'ADMIN' && !brand.length) { errorForm('Pilih minimal satu brand.'); return; }
   tombol.disabled = true;
   try {
     if (state.edit) {
@@ -179,7 +193,7 @@ async function aksiBaris(e) {
     b.disabled = true;
     try {
       await kirimJson(`/api/pengguna/${r.id}`, {
-        nama: r.nama, peran: r.peran, brand: r.brand_akses ? r.brand_akses.split(',') : [], is_active: aktifkan,
+        nama: r.nama, peran: r.peran, brand: r.brand_akses ? r.brand_akses.split(',') : null, is_active: aktifkan,
       });
       toast(`${r.nama} ${aktifkan ? 'diaktifkan' : 'dinonaktifkan'}.`);
       await muat();
@@ -193,7 +207,7 @@ async function aksiBaris(e) {
 document.addEventListener('DOMContentLoaded', () => {
   $('btn-tambah').addEventListener('click', () => bukaForm(null));
   $('f-user').addEventListener('submit', simpanForm);
-  $('f-peran').addEventListener('change', aturBrand);
+  $('f-peran').addEventListener('change', isiBrand);
   $('tbl-user').addEventListener('click', aksiBaris);
   document.querySelectorAll('[data-tutup]').forEach(b => b.addEventListener('click', () => tutupModal(b)));
   document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m && m.id !== 'm-password') m.hidden = true; }));
