@@ -3659,12 +3659,9 @@ SOFG_LABEL = {"BELUM": "Belum dicek", "ADA": "Ada", "TIDAK": "Tidak ada"}
 POLA_FPPP = re.compile(r"^[A-Za-z][0-9]{7}$")
 BATAS_QTY = 0.0001
 _CACHE_SOFG = {}
-SOFG_STATUS_FPPP = (
-    ("Lunas", "BU Astral"), ("Belum Bayar", "Finance AR"), ("Sudah Bayar Tahap II (Pengambilan)", "BU Astral"),
-    ("Belum Tagih (FPPP <100%)", "WS"), ("Done Tagih (Tempo)", "BU Astral"),
-)
-SOFG_LUNAS, SOFG_BELUM_BAYAR, SOFG_TAHAP_II, SOFG_BELUM_TAGIH, SOFG_TEMPO = (k for k, _ in SOFG_STATUS_FPPP)
-SOFG_URUT_STATUS = (SOFG_BELUM_TAGIH, SOFG_BELUM_BAYAR, SOFG_TEMPO, SOFG_TAHAP_II, SOFG_LUNAS)
+SOFG_STATUS_FPPP = (("Lunas", "BU Astral"), ("Belum Bayar", "Finance AR"), ("Sudah Ditagih", "BU Astral"))
+SOFG_LUNAS, SOFG_BELUM_BAYAR, SOFG_DITAGIH = (k for k, _ in SOFG_STATUS_FPPP)
+SOFG_URUT_STATUS = (SOFG_BELUM_BAYAR, SOFG_DITAGIH, SOFG_LUNAS)
 SOFG_TOLERANSI = 1000
 SOFG_KOLOM = "periode_id, kode, status, so, project_code, project_name, customer, n_siap, n_total, qty, username, oleh, waktu"
 
@@ -3792,53 +3789,27 @@ def _sofg_temuan(ps):
     } for r in db.query("SELECT * FROM app_so_fg_temuan WHERE periode_id IN %s ORDER BY waktu DESC, id DESC", (tuple(pid),))]
 
 
-def _sofg_top(kode):
-    k = str(kode or "").upper().replace(" ", "")
+def _sofg_dp(top):
+    k = str(top or "").upper().replace(" ", "")
     angka_ = [int(x) for x in re.findall(r"\d+", k)]
     if "DAY" in k:
-        return {"dp": 0.0, "tahap": 1, "tempo": True}
+        return 0.0
     if "FULL" in k or k in ("CBD", "COD"):
-        return {"dp": 1.0, "tahap": 1, "tempo": False}
+        return 1.0
     if len(angka_) > 1 and sum(angka_) == 100:
-        return {"dp": sum(angka_[:-1]) / 100, "tahap": len(angka_), "tempo": len(angka_) > 2 or k.endswith("AD")}
-    return {"dp": min(100, angka_[0]) / 100 if angka_ else 0.5, "tahap": 2, "tempo": k.endswith("AD")}
+        return sum(angka_[:-1]) / 100
+    return min(100, angka_[0]) / 100 if angka_ else 0.5
 
 
-def _sofg_pi_terbuka(so_list):
-    hasil = {}
-    for r in db.query(
-        "SELECT h.nomor_so AS so_no, h.due_date, UPPER(COALESCE(h.work_description, '')) AS ket FROM bc_proforma_header h "
-        "JOIN (SELECT document_no, SUM(line_amount) AS nilai FROM bc_proforma_line GROUP BY document_no) l ON l.document_no = h.no "
-        "WHERE h.nomor_so IN %s AND h.missing_in_bc_since IS NULL AND COALESCE(h.is_batal, 0) = 0 "
-        "AND l.nilai - COALESCE(h.proforma_amount_paid_bc, 0) > %s ORDER BY h.posting_date, h.no",
-        (tuple(so_list), SOFG_TOLERANSI),
-    ):
-        hasil[r["so_no"]] = r
-    return hasil
-
-
-def _sofg_nilai_status(f, sebelum, so, top, pi, kini):
-    kontrak, bayar, tagih, dp = so["kontrak"], so["cash"], so["pi"], top["dp"]
-    if kontrak <= 0 or bayar >= kontrak - SOFG_TOLERANSI:
-        return SOFG_LUNAS, 0
-    if not f["selesai"]:
-        return SOFG_BELUM_TAGIH, 0
+def _sofg_nilai_status(nilai, sebelum, so, dp):
+    kontrak, bayar = so["kontrak"], so["cash"]
     batas_awal = min(kontrak, sebelum + dp * max(0, kontrak - sebelum))
-    batas = min(kontrak, sebelum + f["nilai"] + dp * max(0, kontrak - sebelum - f["nilai"]))
-    if bayar >= batas - SOFG_TOLERANSI and dp < 1:
+    batas = min(kontrak, sebelum + nilai + dp * max(0, kontrak - sebelum - nilai))
+    if bayar >= batas - SOFG_TOLERANSI:
         return SOFG_LUNAS, 0
-    kurang_dp = max(0, dp * kontrak - bayar)
-    if tagih >= batas - SOFG_TOLERANSI or top["tahap"] < 3:
-        ket = pi["ket"] if pi else ""
-        belum_tempo = bool(pi and pi["due_date"] and pi["due_date"] >= kini)
-        berjangka = top["tempo"] or re.search(r"DUE\s*DATE", ket)
-        if tagih >= batas - SOFG_TOLERANSI and "SEBELUM BARANG" not in ket and berjangka and (belum_tempo or not pi):
-            return SOFG_TEMPO, 0
-        porsi = min(1, f["nilai"] / kontrak)
-        return SOFG_BELUM_BAYAR, round(max(0, batas - max(bayar, batas_awal)) + kurang_dp * porsi)
-    if kurang_dp <= SOFG_TOLERANSI:
-        return SOFG_TAHAP_II, 0
-    return SOFG_BELUM_BAYAR, round(kurang_dp * min(1, f["nilai"] / kontrak))
+    kurang_dp = max(0, dp * kontrak - bayar) * min(1, nilai / kontrak)
+    sisa = round(max(0, batas - max(bayar, batas_awal)) + kurang_dp)
+    return SOFG_DITAGIH if so["pi"] >= batas - SOFG_TOLERANSI else SOFG_BELUM_BAYAR, sisa
 
 
 def _sofg_status_fppp(rows):
@@ -3846,13 +3817,11 @@ def _sofg_status_fppp(rows):
     so_list = sorted({x.strip() for r in rows for x in (r["so"] or "").split(",") if x.strip()})
     if not so_list:
         return {}
-    kini = datetime.now(WIB).date()
     posisi = _posisi_kontrak(so_list)
-    pi = _sofg_pi_terbuka(so_list)
-    top = {}
+    dp = {}
     for r in db.query("SELECT no, payment_terms_code, amount_including_vat AS nilai FROM bc_sales_header "
                       "WHERE no IN %s AND missing_in_bc_since IS NULL AND amount_including_vat <> 0", (tuple(so_list),)):
-        top[r["no"]] = _sofg_top(r["payment_terms_code"])
+        dp[r["no"]] = _sofg_dp(r["payment_terms_code"])
         if posisi[r["no"]]["kontrak"] <= 0:
             posisi[r["no"]]["kontrak"] = float(r["nilai"])
     per_so = {}
@@ -3865,20 +3834,19 @@ def _sofg_status_fppp(rows):
         per_so.setdefault(r["so_no"], []).append({**r, "nilai": float(r["nilai"] or 0), "selesai": bool(r["selesai"])})
     hasil = {}
     for so_no, isi in per_so.items():
-        if so_no not in top:
+        if so_no not in dp:
             continue
         isi.sort(key=lambda f: (not f["selesai"], not f["terkirim"], f["tgl"] or date.max, f["kode"]))
         sebelum = 0
         for f in isi:
             k = (f["brand"], f["kode"])
             if k in kode_so:
-                status, nilai = _sofg_nilai_status(f, sebelum, posisi[so_no], top[so_no], pi.get(so_no), kini)
+                status, nilai = _sofg_nilai_status(f["nilai"], sebelum, posisi[so_no], dp[so_no])
                 lama = hasil.get(k)
                 if lama:
                     status, nilai = min(status, lama[0], key=SOFG_URUT_STATUS.index), nilai + lama[1]
-                hasil[k] = (status, nilai if status == SOFG_BELUM_BAYAR else 0)
-            if f["selesai"]:
-                sebelum += f["nilai"]
+                hasil[k] = (status, nilai)
+            sebelum += f["nilai"]
     return hasil
 
 
