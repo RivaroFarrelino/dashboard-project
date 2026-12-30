@@ -3,10 +3,9 @@
   const IKON = {
     v: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
-    u: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
     c: '<svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg>'
   };
-  const LABEL = { belum: 'Belum dicek', ada: 'Ada', tidak: 'Tidak ada', temuan: 'Temuan' };
+  const LABEL = { semua: 'Semua', belum: 'Belum', ada: 'Ada', tidak: 'Tidak ada', temuan: 'Temuan' };
   const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const GARIS = 48;
   const GESER = 92;
@@ -14,9 +13,7 @@
   const JEDA_CEK = 15000;
   const JEDA_MUAT = 600000;
   const antri = new Map();
-  let mode = 'no';
-  try { if (localStorage.getItem('sofg_mode') === 'kode') mode = 'kode'; } catch (e) { mode = 'no'; }
-  const st = { batas: PER_LAYAR, item: new Map(), sejak: '', muatPada: 0, rows: [], temuan: [], brand: [], periode: null, daftar: [], luar: [], urutCari: 0, jeda: 0, tab: 'belum', q: '', buka: new Set(), kunci: -1000, toast: 0 };
+  const st = { batas: PER_LAYAR, item: new Map(), sejak: '', muatPada: 0, rows: [], temuan: [], brand: [], periode: null, daftar: [], luar: [], urutCari: 0, jeda: 0, tab: 'semua', q: '', buka: new Set(), kunci: -1000, terakhir: null, toast: 0 };
   const diam = matchMedia('(prefers-reduced-motion: reduce)');
 
   const kata = () => st.q.toLowerCase().split(/[\s/]+/).filter(Boolean);
@@ -26,14 +23,14 @@
   const cocok = r => {
     if (!st.q) return true;
     const k = kata();
-    const isi = `${r.no} ${r.kode || ''} ${r.so || ''} ${r.project || ''} ${r.project_code || ''} ${r.customer || ''} ${r.catatan || ''}`.toLowerCase();
+    const isi = `${r.no} ${r.kode || ''} ${r.so || ''} ${r.project || ''} ${r.project_code || ''} ${r.customer || ''} ${r.aplikator || ''} ${r.catatan || ''}`.toLowerCase();
     const no = nomorCari(k);
     if (!no) return k.every(x => isi.includes(x));
     const urutNo = r.no.split('/')[0];
     return (urutNo.startsWith(no) || urutNo.replace(/^0+/, '').startsWith(no)) && k.slice(1).every(x => (/^\d+$/.test(x) ? r.no.split('/').slice(1).some(b => b === x || (b.length === 4 && b.endsWith(x))) : isi.includes(x)));
   };
   const urut = (a, b) => {
-    if (st.tab !== 'belum') return (b.waktu || '').localeCompare(a.waktu || '');
+    if (st.tab === 'ada' || st.tab === 'tidak') return urutBaru(a, b);
     const n = Number(nomorCari(kata()));
     if (n) {
       const beda = (parseInt(b.no, 10) === n) - (parseInt(a.no, 10) === n);
@@ -41,17 +38,20 @@
     }
     return a.urutan - b.urutan;
   };
-  const tampil = () => (st.tab === 'temuan' ? st.temuan : st.rows.filter(r => r.status === st.tab)).filter(cocok).sort(urut);
+  const urutBaru = (a, b) => (b.waktu || '').localeCompare(a.waktu || '');
+  const tampil = () => {
+    const temuan = st.temuan.filter(cocok).sort(urutBaru);
+    if (st.tab === 'temuan') return [...(aktif() ? [{ jenis: 'catat' }] : []), ...temuan];
+    const rows = st.rows.filter(r => (st.tab === 'semua' || r.status === st.tab) && cocok(r)).sort(urut);
+    return st.tab === 'semua' && temuan.length ? [...rows, { jenis: 'judul' }, ...temuan] : rows;
+  };
   const aktif = () => !!(st.periode && st.periode.aktif);
   const namaBulan = b => `${BULAN[Number(b.slice(5, 7)) - 1]} ${b.slice(0, 4)}`;
   const rentang = p => `${tgl(p.mulai)} – ${tgl(p.selesai)}`;
   const tgl = w => `${Number(w.slice(8, 10))} ${NAMA_BULAN[Number(w.slice(5, 7)) - 1]} ${w.slice(0, 4)}`;
   const nomor = no => { const i = no.indexOf('/'); return i > 0 ? `<b>${esc(no.slice(0, i))}</b><span>${esc(no.slice(i))}</span>` : `<b>${esc(no)}</b>`; };
-  const judul = r => (mode === 'kode' && r.kode ? `<b>${esc(r.kode)}</b>` : nomor(r.no));
-  const lain = r => (r.kode ? (mode === 'kode' ? r.no : r.kode) : '');
-  const pendek = r => esc(mode === 'kode' && r.kode ? r.kode : r.no.split('/')[0]);
+  const pendek = r => esc(r.no.split('/')[0]);
   const meta = (...isi) => `<span class="sg-meta">${isi.filter(Boolean).map(t => `<span${t.length > 30 ? ' class="panjang"' : ''}>${esc(t)}</span>`).join(' · ')}</span>`;
-  const metaPasang = (r, isi) => (mode === 'kode' && r.kode ? meta(r.no) + meta(...isi) : meta(r.kode, ...isi));
   const kirimUrut = (kunci, fn) => {
     const p = (antri.get(kunci) || Promise.resolve()).catch(() => {}).then(fn);
     antri.set(kunci, p);
@@ -66,23 +66,24 @@
   function baris(r) {
     const buka = st.buka.has(kunci(r));
     const jml = r.n_siap === r.n_total ? `${r.n_siap} item` : `${r.n_siap} dari ${r.n_total} item`;
-    return `<li class="sg-baris" data-k="${esc(kunci(r))}"><div class="sg-kartu"><div class="sg-inti">
+    const tombol = (ke, kelas, teks_) => `<button type="button" class="${kelas}" data-ke="${ke}" aria-pressed="${r.status === ke}" aria-label="${esc(r.no)} ${teks_}">${IKON[kelas]}</button>`;
+    const tanda = r.status === 'belum' ? '' : `<span class="sg-tanda ${r.status}" role="img" aria-label="${LABEL[r.status]}">${r.status === 'ada' ? IKON.v : IKON.x}</span>`;
+    return `<li class="sg-baris st-${r.status}" data-k="${esc(kunci(r))}"><div class="sg-kartu"><div class="sg-inti">
       <button type="button" class="sg-info" aria-expanded="${buka}">
-        <span class="sg-no">${judul(r)}</span>
+        <span class="sg-no">${nomor(r.no)}</span>
         <span class="sg-nama">${esc(r.project)}</span>
-        ${metaPasang(r, r.status === 'belum' ? [jml] : [r.oleh, jam(r.waktu)])}
+        ${r.status === 'belum' ? meta(jml, r.so) : meta(r.oleh, jam(r.waktu))}
       </button>
-      ${aktif() ? `<div class="sg-aksi">${r.status === 'belum'
-        ? `<button type="button" class="x" data-ke="tidak" aria-label="${esc(r.no)} tidak ada">${IKON.x}</button><button type="button" class="v" data-ke="ada" aria-label="${esc(r.no)} ada">${IKON.v}</button>`
-        : `<button type="button" class="u" data-ke="belum" aria-label="Kembalikan ${esc(r.no)} ke belum dicek">${IKON.u}</button>`}</div>` : ''}
+      ${aktif() ? `<div class="sg-aksi">${tombol('tidak', 'x', 'tidak ada')}${tombol('ada', 'v', 'ada')}</div>` : tanda}
     </div>${buka ? rinci(r) : ''}</div></li>`;
   }
 
   const barisTemuan = r => `<li class="sg-baris" data-t="${esc(r.id)}"><div class="sg-kartu"><div class="sg-inti">
       <button type="button" class="sg-info" data-ubah>
-        <span class="sg-no">${judul(r)}</span>
+        <span class="sg-no">${nomor(r.no)}</span>
         ${r.project ? `<span class="sg-nama">${esc(r.project)}</span>` : ''}
-        ${metaPasang(r, [r.alasan || 'Dicatat manual'])}
+        ${r.aplikator ? meta(r.aplikator) : ''}
+        ${meta(r.alasan || 'Dicatat manual', r.so)}
         ${meta(r.oleh, jam(r.waktu))}
         ${r.catatan ? `<span class="sg-catatan">${esc(r.catatan)}</span>` : aktif() ? '<span class="sg-catatan isi">Tambah catatan</span>' : ''}
       </button>
@@ -90,13 +91,13 @@
     </div></div></li>`;
 
   const barisLuar = r => `<li class="sg-baris"><div class="sg-kartu"><div class="sg-inti">
-      <div class="sg-info"><span class="sg-no">${judul(r)}</span><span class="sg-nama">${esc(r.project)}</span>${metaPasang(r, [r.alasan])}</div>
+      <div class="sg-info"><span class="sg-no">${nomor(r.no)}</span><span class="sg-nama">${esc(r.project)}</span>${meta(r.alasan)}</div>
       <div class="sg-aksi"><button type="button" class="c" data-catat="${esc(kunci(r))}" aria-label="Catat ${esc(r.no)} sebagai temuan">${IKON.c}</button></div>
     </div></div></li>`;
 
   function gambarLuar() {
     const el = $('sg-luar');
-    const buka = aktif() && st.tab === 'belum' && !!st.q;
+    const buka = aktif() && (st.tab === 'semua' || st.tab === 'belum') && !!st.q;
     el.hidden = !buka;
     $('sg-list').classList.toggle('isi-luar', buka);
     if (!buka) return;
@@ -156,8 +157,8 @@
 
   function hitung(naik) {
     const n = { belum: 0, ada: 0, tidak: 0 };
-    const c = { belum: 0, ada: 0, tidak: 0, temuan: st.temuan.filter(cocok).length };
-    st.rows.forEach(r => { n[r.status] += 1; if (cocok(r)) c[r.status] += 1; });
+    const c = { semua: 0, belum: 0, ada: 0, tidak: 0, temuan: st.temuan.filter(cocok).length };
+    st.rows.forEach(r => { n[r.status] += 1; if (cocok(r)) { c[r.status] += 1; c.semua += 1; } });
     const total = st.rows.length;
     const selesai = n.ada + n.tidak;
     $('sg-selesai').textContent = fmtAngka.format(selesai);
@@ -169,7 +170,7 @@
     $('sg-ukur').setAttribute('aria-label', `${selesai} dari ${total} FPPP sudah dicek`);
     $('sg-tabs').dataset.tab = st.tab;
     $('sg-tabs').querySelectorAll('button').forEach(b => {
-      b.setAttribute('aria-selected', b.dataset.v === st.tab);
+      b.setAttribute('aria-pressed', b.dataset.v === st.tab);
       const angka_ = b.querySelector('b');
       angka_.textContent = fmtAngka.format(c[b.dataset.v]);
       if (b.dataset.v === naik) { angka_.classList.remove('naik'); void angka_.offsetWidth; angka_.classList.add('naik'); }
@@ -181,37 +182,35 @@
     const el = $('sg-kosong');
     el.hidden = $('sg-list').children.length > 0 || (st.q && !$('sg-luar').hidden && st.luar.length > 0);
     if (el.hidden) return;
-    if (st.q) {
-      const lain = Object.keys(LABEL).filter(k => k !== st.tab && c[k]);
-      el.innerHTML = `<b>${lain.length ? `Tidak ada di ${LABEL[st.tab]}` : 'Tidak ketemu'}</b>${lain.map(k => `<button type="button" data-ke-tab="${k}">Lihat ${c[k]} di ${LABEL[k]}</button>`).join('')}`;
-    } else {
-      el.innerHTML = `<b>${st.tab === 'belum' ? (st.rows.length ? 'Semua FPPP sudah dicek' : 'Belum ada FPPP untuk dicek') : st.tab === 'temuan' ? 'Belum ada temuan' : 'Belum ada FPPP di sini'}</b>`;
-    }
+    const pesan_ = st.q ? 'Tidak ketemu' : !st.rows.length ? 'Belum ada FPPP untuk dicek' : st.tab === 'belum' ? 'Semua FPPP sudah dicek' : 'Belum ada FPPP di sini';
+    el.innerHTML = `<b>${pesan_}</b>${st.q && st.tab !== 'semua' && c.semua + c.temuan ? '<button type="button" data-ke-tab="semua">Cari di semua</button>' : ''}`;
   }
+
+  const isiBaris = x => {
+    if (x.jenis === 'catat') return '<li class="sg-penuh"><button type="button" class="sg-manual" data-tambah>Catat temuan</button></li>';
+    if (x.jenis === 'judul') return '<li class="sg-judul-bagian">Temuan</li>';
+    return x.status ? baris(x) : barisTemuan(x);
+  };
 
   function gambar() {
     const c = hitung();
-    $('sg-list').innerHTML = (aktif() && st.tab === 'temuan' ? '<li class="sg-penuh"><button type="button" class="sg-manual" data-cari>Catat temuan</button></li>' : '') + tampil().slice(0, st.batas).map(st.tab === 'temuan' ? barisTemuan : baris).join('');
+    $('sg-list').innerHTML = tampil().slice(0, st.batas).map(isiBaris).join('');
     gambarLuar();
     kosong(c);
   }
 
   function tambah() {
-    if (st.tab === 'temuan' || !st.periode) return;
+    if (!st.periode) return;
     const list = $('sg-list');
     if (list.getBoundingClientRect().bottom > innerHeight + 900) return;
     const n = [...list.children].filter(x => x.style.position !== 'absolute').length;
     const sisa = tampil().slice(n, n + PER_LAYAR);
     st.batas = Math.max(PER_LAYAR, n + sisa.length);
-    if (sisa.length) list.insertAdjacentHTML('beforeend', sisa.map(baris).join(''));
-  }
-
-  function gambarMode() {
-    $('sg-mode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
+    if (sisa.length) list.insertAdjacentHTML('beforeend', sisa.map(isiBaris).join(''));
   }
 
   function gambarPeriode() {
-    ['sg-periode', 'sg-hitung', 'sg-ukur', 'sg-alat', 'sg-bar'].forEach(i => { $(i).hidden = false; });
+    ['sg-excel', 'sg-periode', 'sg-hitung', 'sg-ukur', 'sg-bar'].forEach(i => { $(i).hidden = false; });
     const b = $('sg-lanjut');
     b.hidden = true;
     $('sg-periode').disabled = st.daftar.length < 2;
@@ -257,20 +256,22 @@
   function lembarTemuan(r) {
     const manual = !r.kode;
     const pilih = manual && !r.id && st.brand.length > 1;
-    const tebak = st.brand.find(b => `/${r.no}/`.toUpperCase().includes(`/${b.kode}/`)) || st.brand[0];
-    let brand = r.brand || tebak.kode;
-    bukaLembar(`${manual ? '<h2>Catat temuan</h2>' : `<h2>${esc(mode === 'kode' ? r.kode : r.no)}</h2><p>${[lain(r), r.project, r.alasan].filter(Boolean).map(esc).join(' · ')}</p>`}
+    const tebak = no => (st.brand.find(b => `/${no}/`.toUpperCase().includes(`/${b.kode === 'FOR' ? 'POL' : b.kode}/`)) || {}).kode;
+    let brand = r.brand || tebak(r.no) || st.brand[0].kode;
+    bukaLembar(`${manual ? '<h2>Catat temuan</h2>' : `<h2>${esc(r.no)}</h2><p>${[r.project, r.alasan].filter(Boolean).map(esc).join(' · ')}</p>`}
       ${manual ? `<label>No. FPPP<input type="text" id="sg-t-no" value="${esc(r.no)}" autocomplete="off" maxlength="60" required></label>` : ''}
       ${pilih ? `<div class="sg-mode penuh" role="group" aria-label="Brand">${st.brand.map(b => `<button type="button" data-b="${esc(b.kode)}" aria-pressed="${b.kode === brand}">${esc(b.nama)}</button>`).join('')}</div>` : ''}
+      ${manual ? `<label>Project<input type="text" id="sg-t-project" value="${esc(r.project || '')}" autocomplete="off" maxlength="100"></label>
+      <label>Aplikator<input type="text" id="sg-t-aplikator" value="${esc(r.aplikator || '')}" autocomplete="off" maxlength="100"></label>` : ''}
       <label>Catatan<textarea id="sg-t-cat" rows="3" maxlength="300" placeholder="Lokasi, jumlah, kondisi">${esc(r.catatan || '')}</textarea></label>
       <button type="submit" class="sg-utama">Simpan</button>
       <button type="button" class="sg-batal" data-tutup>Batal</button>`, async () => {
       const no = manual ? $('sg-t-no').value.trim() : r.no;
       if (!no) { $('sg-t-no').focus(); return; }
-      const baru = { ...r, brand, no, catatan: $('sg-t-cat').value.trim(), oleh: r.oleh || 'Anda', waktu: r.waktu || sekarang() };
+      const baru = { ...r, brand, no, ...(manual ? { project: $('sg-t-project').value.trim(), aplikator: $('sg-t-aplikator').value.trim() } : {}), catatan: $('sg-t-cat').value.trim(), oleh: r.oleh || 'Anda', waktu: r.waktu || sekarang() };
       lembar.querySelector('.sg-utama').disabled = true;
       try {
-        const d = await kirimJson('/api/so-fg/temuan', { periode: st.periode.id, brand, id: r.id || null, kode: r.kode || null, no, catatan: baru.catatan });
+        const d = await kirimJson('/api/so-fg/temuan', { periode: st.periode.id, brand, id: r.id || null, kode: r.kode || null, no, project: baru.project, aplikator: baru.aplikator, catatan: baru.catatan });
         lembar.close();
         if (r.id) { Object.assign(st.temuan.find(t => t.id === r.id), baru); gambar(); return; }
         baru.id = d.id;
@@ -282,12 +283,13 @@
         pesan('temuan', `<b>${pendek(baru)}</b> Temuan`, 'Lihat', () => keTab('temuan'));
       } catch (e) { lembar.close(); pesan('tidak', esc(e.message), 'Coba lagi', () => lembarTemuan(baru)); }
     });
-    if (pilih) lembar.querySelector('.sg-mode').onclick = e => {
-      const b = e.target.closest('[data-b]');
-      if (!b) return;
-      brand = b.dataset.b;
-      lembar.querySelectorAll('[data-b]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (!pilih) return;
+    const setBrand = kode => {
+      brand = kode;
+      lembar.querySelectorAll('[data-b]').forEach(x => x.setAttribute('aria-pressed', x.dataset.b === kode));
     };
+    lembar.querySelector('.sg-mode').onclick = e => { const b = e.target.closest('[data-b]'); if (b) setBrand(b.dataset.b); };
+    $('sg-t-no').oninput = e => { const k = tebak(e.target.value.trim()); if (k) setBrand(k); };
   }
 
   async function buangTemuan(r) {
@@ -298,7 +300,7 @@
       await kirimJson('/api/so-fg/temuan/hapus', { periode: st.periode.id, brand: r.brand, id: r.id });
       pesan('belum', `<b>${pendek(r)}</b> dihapus`, 'Urungkan', async () => {
         try {
-          const d = await kirimJson('/api/so-fg/temuan', { periode: st.periode.id, brand: r.brand, id: null, kode: r.kode || null, no: r.no, catatan: r.catatan });
+          const d = await kirimJson('/api/so-fg/temuan', { periode: st.periode.id, brand: r.brand, id: null, kode: r.kode || null, no: r.no, project: r.project, aplikator: r.aplikator, catatan: r.catatan });
           r.id = d.id;
           balik();
         } catch (e) { pesan('tidak', esc(e.message), 'Muat ulang', () => muat('')); }
@@ -348,11 +350,18 @@
     if (dari === ke) return;
     const lama = { status: dari, oleh: r.oleh, waktu: r.waktu };
     const li = cariLi(r);
+    const geser = li ? new DOMMatrix(getComputedStyle(li.querySelector('.sg-kartu')).transform).m41 : 0;
     r.status = ke;
     r.oleh = ke === 'belum' ? '' : 'Anda';
     r.waktu = sekarang();
     if (navigator.vibrate) navigator.vibrate(ke === 'tidak' ? [12, 40, 12] : 12);
-    if (li && !batal) {
+    if (li && st.tab === 'semua') {
+      li.outerHTML = baris(r);
+      const ganti = cariLi(r);
+      ganti.classList.add('tekan');
+      if (geser && !diam.matches) ganti.querySelector('.sg-kartu').animate([{ transform: `translateX(${geser}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,1.2,.4,1)' });
+      hitung(ke);
+    } else if (li && !batal) {
       lepas(li, ke);
       if (st.q && !tampil().length) setTimeout(bersihkan, 240);
       const c = hitung(ke);
@@ -402,10 +411,10 @@
   }
 
   const punya = li => st.rows.find(r => kunci(r) === li.dataset.k);
-  const boleh = () => { const t = performance.now(); if (t - st.kunci < 260) return false; st.kunci = t; return true; };
+  const boleh = r => { const t = performance.now(); const sama = st.tab !== 'semua' || st.terakhir === r; if (sama && t - st.kunci < 260) return false; st.kunci = t; st.terakhir = r; return true; };
 
   $('sg-list').addEventListener('click', e => {
-    if (e.target.closest('[data-cari]')) { keTab('belum'); $('sg-q').focus(); return; }
+    if (e.target.closest('[data-tambah]')) { lembarTemuan({ no: '' }); return; }
     const li = e.target.closest('.sg-baris');
     if (!li || li.style.position === 'absolute') return;
     if (li.dataset.t) {
@@ -416,7 +425,7 @@
     }
     const r = punya(li);
     const aksi = e.target.closest('[data-ke]');
-    if (aksi) { if (boleh()) pindah(r, aksi.dataset.ke); return; }
+    if (aksi) { if (boleh(r)) pindah(r, aksi.dataset.ke === r.status ? 'belum' : aksi.dataset.ke); return; }
     if (li.dataset.geser) { delete li.dataset.geser; return; }
     if (!e.target.closest('.sg-info')) return;
     bukaTutup(r);
@@ -424,9 +433,9 @@
 
   let g = null;
   $('sg-list').addEventListener('pointerdown', e => {
-    if (st.tab !== 'belum' || !aktif() || e.pointerType === 'mouse' || e.target.closest('[data-ke]')) return;
+    if (!aktif() || e.pointerType === 'mouse' || e.target.closest('[data-ke]')) return;
     const li = e.target.closest('.sg-baris');
-    if (li && li.style.position !== 'absolute') g = { li, kartu: li.querySelector('.sg-kartu'), x: e.clientX, y: e.clientY, dx: 0, on: false, id: e.pointerId };
+    if (li && li.dataset.k && li.style.position !== 'absolute') g = { li, kartu: li.querySelector('.sg-kartu'), x: e.clientX, y: e.clientY, dx: 0, on: false, id: e.pointerId };
   });
   $('sg-list').addEventListener('pointermove', e => {
     if (!g || e.pointerId !== g.id) return;
@@ -448,7 +457,9 @@
     if (!on) return;
     li.dataset.geser = '1';
     setTimeout(() => { delete li.dataset.geser; }, 60);
-    if (!batal && Math.abs(dx) >= GESER && boleh()) { pindah(punya(li), dx > 0 ? 'ada' : 'tidak'); return; }
+    const r = punya(li);
+    const ke = dx > 0 ? 'ada' : 'tidak';
+    if (!batal && Math.abs(dx) >= GESER && r.status !== ke && boleh(r)) { pindah(r, ke); return; }
     kartu.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,1.2,.4,1)' }).onfinish = () => li.classList.remove('geser-ada', 'geser-tidak');
     kartu.style.transform = '';
   };
@@ -464,8 +475,9 @@
   };
   $('sg-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.v !== st.tab) keTab(b.dataset.v); });
   $('sg-kosong').addEventListener('click', e => { if (e.target.closest('[data-ulang]')) { $('sg-kosong').hidden = true; muat(''); return; } const b = e.target.closest('[data-ke-tab]'); if (b) keTab(b.dataset.keTab); });
-  $('sg-q').addEventListener('input', () => { st.q = $('sg-q').value.trim(); st.batas = PER_LAYAR; $('sg-hapus').hidden = !$('sg-q').value; cariLuar(); gambar(); });
+  $('sg-q').addEventListener('input', () => { st.q = $('sg-q').value.trim(); st.batas = PER_LAYAR; if (st.q) st.tab = 'semua'; $('sg-hapus').hidden = !$('sg-q').value; cariLuar(); gambar(); });
   $('sg-q').addEventListener('keydown', e => { if (e.key === 'Enter') $('sg-q').blur(); });
+  $('sg-q').addEventListener('focus', () => setTimeout(() => $('sg-q').select(), 0));
   $('sg-hapus').addEventListener('click', () => { bersihkan(); $('sg-q').focus(); });
 
   $('sg-ukur').innerHTML = '<i></i>'.repeat(GARIS);
@@ -477,15 +489,6 @@
     else if (e.target.closest('[data-manual]')) lembarTemuan({ no: st.q });
   });
 
-  $('sg-mode').addEventListener('click', e => {
-    const b = e.target.closest('[data-m]');
-    if (!b || b.dataset.m === mode) return;
-    mode = b.dataset.m;
-    try { localStorage.setItem('sofg_mode', mode); } catch (e2) { console.debug('so-fg mode', e2.message); }
-    gambarMode();
-    gambar();
-  });
-
   async function muat(id, diam_) {
     try {
       const d = await ambilJson(`/api/so-fg?${new URLSearchParams({ periode: id, brand: brandTeks() })}`);
@@ -494,7 +497,7 @@
       st.item.clear();
       if (!diam_) {
         Object.assign(st, { q: '', luar: [], batas: PER_LAYAR });
-        if (d.periode) st.tab = d.periode.aktif ? 'belum' : 'ada';
+        st.tab = 'semua';
         st.buka.clear();
         $('sg-q').value = '';
         $('sg-hapus').hidden = true;
@@ -514,6 +517,5 @@
   addEventListener('scroll', () => { if (!bingkai) bingkai = requestAnimationFrame(() => { bingkai = 0; tambah(); }); }, { passive: true });
   document.addEventListener('visibilitychange', cekUbah);
   setInterval(cekUbah, JEDA_CEK);
-  gambarMode();
   muat('');
 })();
