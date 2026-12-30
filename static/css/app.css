@@ -1413,9 +1413,9 @@ a.btn-filter { text-decoration: none; }
 .sg-tanda svg { width: 25px; height: 25px; stroke-width: 2.5; }
 .sg-tanda.ada { color: var(--green); }
 .sg-tanda.tidak { color: var(--red); }
-.sg-baris.tekan .sg-aksi button[aria-pressed="true"] { animation: sg-tekan .26s cubic-bezier(.2, 1.6, .4, 1); }
-@keyframes sg-tekan { 0% { transform: scale(.82); } }
-.sg-judul-bagian { grid-column: 1 / -1; margin: 12px 4px 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.sg-judul-bagian { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; margin: 18px 4px 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.sg-judul-bagian span { font-size: 14px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sg-judul-bagian:first-child { margin-top: 4px; }
 .sg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sg-rinci { margin: 0 16px; padding: 4px 0 10px; border-top: 1px solid var(--border); list-style: none; }
 .sg-rinci li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; font-size: 13px; line-height: 1.4; }
