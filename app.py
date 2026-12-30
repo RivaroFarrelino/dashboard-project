@@ -10,8 +10,10 @@ from io import BytesIO
 from xml.sax.saxutils import escape as xml_esc
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from functools import wraps
 from urllib import error as urlerror, request as urlrequest
 
+import pymysql
 from flask import Flask, Response, g, jsonify, redirect, render_template, request, session
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
@@ -3628,6 +3630,455 @@ def api_omzet_closing_batal():
     ])
     log.info("Closing omzet %s %s dibuka lagi oleh %s", merk(), bulan, oleh)
     return jsonify(ok=True)
+
+
+
+SOFG_BRAND = "AST"
+SOFG_TTL = 60
+SOFG_STATUS = {"belum": "BELUM", "ada": "ADA", "tidak": "TIDAK"}
+SOFG_LABEL = {"BELUM": "Belum dicek", "ADA": "Ada", "TIDAK": "Tidak ada"}
+POLA_FPPP = re.compile(r"^[A-Za-z][0-9]{7}$")
+BATAS_QTY = 0.0001
+_CACHE_SOFG = {}
+SOFG_KOLOM = "kode, status, so, project_code, project_name, customer, n_siap, n_total, qty, username, oleh, waktu"
+
+
+def _fppp_teks(kode):
+    k = str(kode or "").upper()
+    merek = FPPP_BRAND.get(k[:1])
+    return f"{k[5:8]}/FPPP/{merek}/{k[3:5]}/20{k[1:3]}" if merek and POLA_FPPP.match(k) else str(kode or "")
+
+
+def _sofg_urut(kode):
+    return kode[1:], kode[:1]
+
+
+def _sofg_item(saring=""):
+    return (
+        "(SELECT l.document_no AS so_no, l.item_no AS item, MAX(" + FPPP_KODE + ") AS kode, MAX(l.description) AS nama, "
+        "MAX(l.lebar) AS lebar, MAX(l.tinggi) AS tinggi, MIN(l.line_no) AS urut, SUM(l.quantity) AS pesan, "
+        "LEAST(SUM(l.quantity), GREATEST(0, MAX(COALESCE(g.qty_fg, 0)))) AS jadi, "
+        "GREATEST(SUM(l.quantity_shipped), MAX(COALESCE(s.qty_ship, 0))) AS kirim, MAX(s.tgl_ship) AS tgl_kirim "
+        "FROM bc_sales_line l "
+        "LEFT JOIN app_calc_item_fg g ON g.item_no = l.item_no "
+        "LEFT JOIN app_calc_ship s ON s.order_no = l.document_no AND s.item_no = l.item_no "
+        "WHERE " + FG_COND + " AND " + FPPP_KODE + " REGEXP '^[A-Za-z][0-9]{7}$' " + saring
+        + "GROUP BY l.document_no, l.item_no) x "
+    )
+
+
+SQL_SOFG_KODE = "AND (l.fppp_no = %s OR (l.fppp_no IS NULL AND l.item_no LIKE %s)) "
+
+
+def _sofg_rekap(saring="", params=(), akhir=""):
+    return db.query(
+        "SELECT UPPER(x.kode) AS kode, GROUP_CONCAT(DISTINCT x.so_no ORDER BY x.so_no SEPARATOR ', ') AS so, "
+        "MAX(h.project_code) AS project_code, MAX(h.project_name) AS project_name, MAX(h.sell_to_customer_name) AS customer, "
+        "SUM(h.missing_in_bc_since IS NULL) AS n_total, "
+        "SUM(h.missing_in_bc_since IS NULL AND x.jadi - x.kirim > %s) AS n_siap, "
+        "SUM(IF(h.missing_in_bc_since IS NULL, GREATEST(0, x.jadi - x.kirim), 0)) AS qty, "
+        "SUM(x.pesan) AS pesan, SUM(LEAST(x.kirim, x.pesan)) AS kirim, SUM(x.jadi) AS jadi, MAX(x.tgl_kirim) AS tgl_kirim "
+        "FROM " + _sofg_item(saring) + "JOIN bc_sales_header h ON h.no = x.so_no GROUP BY x.kode " + akhir,
+        [BATAS_QTY, (SOFG_BRAND,), *params],
+    )
+
+
+def _sofg_live(segar=False):
+    simpan = _CACHE_SOFG.get(SOFG_BRAND)
+    if simpan and not segar and time.monotonic() - simpan[0] < SOFG_TTL:
+        return simpan[1]
+    mulai = time.monotonic()
+    data = {r["kode"]: r for r in _sofg_rekap(akhir="HAVING n_siap > 0")}
+    _CACHE_SOFG[SOFG_BRAND] = (time.monotonic(), data)
+    log.info("so fg %s fppp=%s %.0fms", SOFG_BRAND, len(data), (time.monotonic() - mulai) * 1000)
+    return data
+
+
+def _sofg_rinci(kode=None):
+    saring, params = (SQL_SOFG_KODE, [kode, f"{kode}%"]) if kode else ("", [])
+    hasil = {}
+    for r in db.query(
+        "SELECT UPPER(x.kode) AS kode, x.so_no, x.item, x.nama, x.pesan, x.jadi - x.kirim AS qty, i.kode_unit, i.kode_opening, "
+        "COALESCE(NULLIF(i.lebar, 0), x.lebar) AS lebar, COALESCE(NULLIF(i.tinggi, 0), x.tinggi) AS tinggi "
+        "FROM " + _sofg_item(saring) + "JOIN bc_sales_header h ON h.no = x.so_no AND h.missing_in_bc_since IS NULL "
+        "LEFT JOIN bc_item i ON i.no = x.item WHERE x.jadi - x.kirim > %s "
+        "ORDER BY x.kode, x.so_no, COALESCE(i.kode_opening, 'zzz'), i.kode_unit, x.urut",
+        [(SOFG_BRAND,), *params, BATAS_QTY],
+    ):
+        hasil.setdefault(r["kode"], []).append({
+            "so": r["so_no"], "item": r["item"], "nama": r["nama"], "unit": r["kode_unit"], "opening": r["kode_opening"],
+            "lebar": float(r["lebar"] or 0), "tinggi": float(r["tinggi"] or 0), "qty": float(r["qty"]), "pesan": float(r["pesan"]),
+        })
+    return hasil
+
+
+def _sofg_kini():
+    return db.query_one("SELECT DATE_FORMAT(NOW(), '%%Y-%%m-%%d %%H:%%i:%%s') AS w", ())["w"]
+
+
+def _sofg_periode(pid=None):
+    where = "id = %s" if pid else "aktif = %s"
+    return db.query_one(
+        "SELECT id, bulan, mulai, selesai, COALESCE(aktif, 0) AS aktif FROM app_so_fg_periode WHERE brand = %s AND " + where,
+        (SOFG_BRAND, pid or 1),
+    )
+
+
+def _sofg_baris(r, status="BELUM"):
+    status = r.get("status") or status
+    dicek = status != "BELUM"
+    return {
+        "kode": r["kode"], "no": _fppp_teks(r["kode"]), "so": r["so"], "project_code": r["project_code"],
+        "project": r["project_name"] or r["project_code"] or r["customer"] or "", "customer": r["customer"],
+        "n_siap": int(r["n_siap"] or 0), "n_total": int(r["n_total"] or 0), "status": status.lower(),
+        "oleh": _sofg_oleh(r) if dicek else "", "waktu": r["waktu"].strftime("%Y-%m-%d %H:%M:%S") if dicek else "",
+    }
+
+
+def _sofg_oleh(r):
+    return "Anda" if r["username"] == g.user["username"] else r["oleh"] or r["username"]
+
+
+def _sofg_hasil(p, segar=False):
+    cek = {r["kode"]: r for r in db.query("SELECT " + SOFG_KOLOM + " FROM app_so_fg_hasil WHERE periode_id = %s", (p["id"],))}
+    if p["aktif"]:
+        cek = {k: r for k, r in cek.items() if r["status"] != "BELUM"}
+        for k, r in _sofg_live(segar).items():
+            cek.setdefault(k, r)
+    return [cek[k] for k in sorted(cek, key=_sofg_urut)]
+
+
+def _sofg_temuan(p):
+    return [{
+        "id": r["id"], "kode": r["kode"], "no": r["no_fppp"], "so": r["so"], "project": r["project_name"], "alasan": r["alasan"],
+        "catatan": r["catatan"] or "", "oleh": _sofg_oleh(r), "waktu": r["waktu"].strftime("%Y-%m-%d %H:%M:%S"),
+    } for r in db.query("SELECT * FROM app_so_fg_temuan WHERE periode_id = %s ORDER BY waktu DESC, id DESC", (p["id"],))]
+
+
+def _sofg_berikut():
+    akhir = db.query_one("SELECT MAX(bulan) AS b FROM app_so_fg_periode WHERE brand = %s", (SOFG_BRAND,))["b"]
+    if akhir:
+        return _bulan_geser(akhir, 1)
+    kini = date.fromisoformat(_sofg_kini()[:10])
+    return _bulan_geser(kini.strftime("%Y-%m"), 0 if kini.day >= 21 else -1)
+
+
+def _sofg_alasan(r):
+    if not int(r["n_total"] or 0):
+        return "SO dihapus di BC"
+    pesan, kirim, jadi = float(r["pesan"] or 0), float(r["kirim"] or 0), float(r["jadi"] or 0)
+    if kirim >= pesan - BATAS_QTY:
+        t = r["tgl_kirim"]
+        return f"Sudah terkirim {t.day} {BULAN_ID[t.month - 1].title()[:3]} {t.year}" if t else "Sudah terkirim"
+    if kirim > BATAS_QTY:
+        return f"Terkirim {kirim:g} dari {pesan:g}, sisanya belum finish"
+    return "Belum finish" if jadi <= BATAS_QTY else "Ada di list"
+
+
+def _sofg_boleh():
+    return g.user["peran"] != "SALES" and SOFG_BRAND in akses_brand()
+
+
+def _sofg_api(f):
+    @wraps(f)
+    def jalan(*a, **k):
+        if not _sofg_boleh():
+            return jsonify(pesan="Anda tidak punya akses untuk halaman ini."), 403
+        return f(*a, **k)
+    return jalan
+
+
+def _sofg_aktif(data):
+    p = _sofg_periode()
+    try:
+        cocok = p and int(data.get("periode")) == p["id"]
+    except (TypeError, ValueError):
+        cocok = False
+    return p if cocok else None
+
+
+def _sofg_tutup():
+    return jsonify(pesan="Periode SO sudah ditutup."), 409
+
+
+@app.get("/so-fg")
+def page_so_fg():
+    if not _sofg_boleh() or grup_merk() != "AST":
+        return redirect("/")
+    return render_template("so_fg.html", active="so_fg")
+
+
+@app.get("/api/so-fg")
+@_sofg_api
+def api_so_fg():
+    aktif = _sofg_periode()
+    pid = request.args.get("periode", type=int)
+    p = _sofg_periode(pid) if pid else aktif
+    kini = _sofg_kini()
+    daftar = db.query(
+        "SELECT p.id, p.bulan, p.mulai, p.selesai, COALESCE(p.aktif, 0) AS aktif, COUNT(h.kode) AS total, "
+        "COALESCE(SUM(h.status <> 'BELUM'), 0) AS dicek FROM app_so_fg_periode p LEFT JOIN app_so_fg_hasil h ON h.periode_id = p.id "
+        "WHERE p.brand = %s GROUP BY p.id ORDER BY p.bulan DESC", (SOFG_BRAND,))
+    if not p and daftar:
+        p = _sofg_periode(daftar[0]["id"])
+    rows = _sofg_hasil(p) if p else []
+    for d in daftar:
+        d["aktif"], d["dicek"] = bool(d["aktif"]), int(d["dicek"])
+        if d["aktif"]:
+            d["total"] = len(rows) if p["id"] == d["id"] else len(_sofg_hasil(aktif))
+    if p:
+        p["aktif"] = bool(p["aktif"])
+    return jsonify(periode=p, daftar=daftar, berikut=_sofg_berikut(), kini=kini,
+                   rows=[_sofg_baris(r) for r in rows], temuan=_sofg_temuan(p) if p else [])
+
+
+@app.get("/api/so-fg/ubah")
+@_sofg_api
+def api_so_fg_ubah():
+    p = _sofg_aktif(request.args)
+    if not p:
+        return jsonify(tutup=True)
+    sejak = request.args.get("sejak", "")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", sejak):
+        return jsonify(pesan="Data tidak valid."), 400
+    kini = _sofg_kini()
+    rows = db.query("SELECT " + SOFG_KOLOM + " FROM app_so_fg_hasil WHERE periode_id = %s AND waktu >= %s - INTERVAL 5 SECOND",
+                    (p["id"], sejak))
+    return jsonify(kini=kini, rows=[_sofg_baris(r) for r in rows], temuan=_sofg_temuan(p))
+
+
+@app.get("/api/so-fg/item")
+@_sofg_api
+def api_so_fg_item():
+    kode = request.args.get("kode", "").strip().upper()
+    p = _sofg_periode(request.args.get("periode", type=int) or 0)
+    if not p or not POLA_FPPP.match(kode):
+        return jsonify(pesan="FPPP tidak ditemukan."), 404
+    r = db.query_one("SELECT status, item FROM app_so_fg_hasil WHERE periode_id = %s AND kode = %s", (p["id"], kode))
+    if r and (r["status"] != "BELUM" or not p["aktif"]):
+        return jsonify(rows=json.loads(r["item"] or "[]"))
+    return jsonify(rows=_sofg_rinci(kode).get(kode, []))
+
+
+NILAI_SOFG = "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())"
+SQL_SOFG_MASUK = (
+    "INSERT INTO app_so_fg_hasil (periode_id, kode, status, so, project_code, project_name, customer, n_siap, n_total, qty, item, "
+    "username, oleh, waktu) VALUES "
+)
+SQL_SOFG_SIMPAN = (
+    SQL_SOFG_MASUK + NILAI_SOFG + " ON DUPLICATE KEY UPDATE status = VALUES(status), so = VALUES(so), project_code = VALUES(project_code), "
+    "project_name = VALUES(project_name), customer = VALUES(customer), n_siap = VALUES(n_siap), n_total = VALUES(n_total), "
+    "qty = VALUES(qty), item = VALUES(item), username = VALUES(username), oleh = VALUES(oleh), waktu = VALUES(waktu)"
+)
+
+
+def _sofg_isi(pid, status, r, item, username, oleh):
+    return (pid, r["kode"], status, (r["so"] or "")[:200], r["project_code"], r["project_name"], r["customer"],
+            int(r["n_siap"] or 0), int(r["n_total"] or 0), r["qty"] or 0, json.dumps(item, ensure_ascii=False), username, oleh)
+
+
+@app.post("/api/so-fg/tandai")
+@_sofg_api
+def api_so_fg_tandai():
+    data = request.get_json(silent=True) or {}
+    kode = str(data.get("kode", "")).strip().upper()
+    status = SOFG_STATUS.get(data.get("status"))
+    if not status or not POLA_FPPP.match(kode):
+        return jsonify(pesan="Data tidak valid."), 400
+    p = _sofg_aktif(data)
+    if not p:
+        return _sofg_tutup()
+    u = g.user
+    lama = db.query_one("SELECT status FROM app_so_fg_hasil WHERE periode_id = %s AND kode = %s", (p["id"], kode))
+    if status == "BELUM" or (lama and lama["status"] != "BELUM"):
+        db.query("UPDATE app_so_fg_hasil SET status = %s, username = %s, oleh = %s, waktu = NOW() WHERE periode_id = %s AND kode = %s",
+                 (status, u["username"], u["nama"], p["id"], kode))
+    else:
+        r = next(iter(_sofg_rekap(SQL_SOFG_KODE, [kode, f"{kode}%"])), None)
+        if not r:
+            return jsonify(pesan="FPPP tidak ditemukan."), 404
+        db.query(SQL_SOFG_SIMPAN, _sofg_isi(p["id"], status, r, _sofg_rinci(kode).get(kode, []), u["username"], u["nama"]))
+    log.info("so fg %s %s %s oleh %s", p["bulan"], kode, status, u["username"])
+    return jsonify(ok=True, oleh="" if status == "BELUM" else "Anda", waktu="" if status == "BELUM" else _sofg_kini())
+
+
+def _sofg_cari(q):
+    bagian = [b for b in re.split(r"[\s/]+", q.upper()) if b and b != "FPPP"][:6]
+    if not bagian:
+        return []
+    if re.fullmatch(r"\d{1,3}", bagian[0]):
+        saring, params = "AND RIGHT(" + FPPP_KODE + ", 3) = %s ", [bagian[0].zfill(3)]
+        sisa = bagian[1:]
+    elif POLA_FPPP.match(bagian[0]):
+        saring, params, sisa = SQL_SOFG_KODE, [bagian[0], f"{bagian[0]}%"], []
+    elif len(q) < 3:
+        return []
+    else:
+        like = f"%{q}%"
+        saring = (
+            "AND (" + FPPP_KODE + " LIKE %s OR l.document_no IN (SELECT hc.no FROM bc_sales_header hc WHERE hc.brand = %s "
+            "AND (hc.no LIKE %s OR hc.project_code LIKE %s OR hc.project_name LIKE %s OR hc.sell_to_customer_name LIKE %s))) "
+        )
+        params, sisa = [f"{bagian[0]}%", SOFG_BRAND, like, like, like, like], []
+    rows = _sofg_rekap(saring, params, "HAVING n_siap = 0")
+    for r in rows:
+        r["no"] = _fppp_teks(r["kode"])
+    rows = [r for r in rows if all(
+        any(b == x or (len(x) == 4 and x.endswith(b)) for x in r["no"].split("/")[1:]) if b.isdigit()
+        else b in f"{r['no']} {r['so']} {r['project_name']}".upper() for b in sisa)]
+    return sorted(rows, key=lambda r: _sofg_urut(r["kode"]), reverse=True)[:6]
+
+
+@app.get("/api/so-fg/cari")
+@_sofg_api
+def api_so_fg_cari():
+    rows = _sofg_cari(request.args.get("q", "").strip()[:60])
+    return jsonify(rows=[{"kode": r["kode"], "no": r["no"], "so": r["so"], "project": r["project_name"] or r["project_code"] or "",
+                          "alasan": _sofg_alasan(r)} for r in rows])
+
+
+@app.post("/api/so-fg/temuan")
+@_sofg_api
+def api_so_fg_temuan():
+    data = request.get_json(silent=True) or {}
+    p = _sofg_aktif(data)
+    if not p:
+        return _sofg_tutup()
+    catatan = str(data.get("catatan") or "").strip()[:300] or None
+    if data.get("id"):
+        try:
+            tid = int(data["id"])
+        except (TypeError, ValueError):
+            return jsonify(pesan="Data tidak valid."), 400
+        if not db.query_one("SELECT id FROM app_so_fg_temuan WHERE id = %s AND periode_id = %s", (tid, p["id"])):
+            return jsonify(pesan="Temuan sudah dihapus."), 404
+        db.query("UPDATE app_so_fg_temuan SET catatan = %s WHERE id = %s", (catatan, tid))
+        return jsonify(ok=True, id=tid)
+    kode = str(data.get("kode") or data.get("no") or "").strip().upper()
+    r = next(iter(_sofg_rekap(SQL_SOFG_KODE, [kode, f"{kode}%"])), None) if POLA_FPPP.match(kode) else None
+    if r and int(r["n_siap"] or 0):
+        return jsonify(pesan=f"{kode} ada di list."), 409
+    no = _fppp_teks(kode) if r else str(data.get("no") or "").strip()[:60]
+    if not no:
+        return jsonify(pesan="Isi nomor FPPP."), 400
+    db.query(
+        "INSERT INTO app_so_fg_temuan (periode_id, kode, no_fppp, so, project_name, alasan, catatan, username, oleh, waktu) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW()) "
+        "ON DUPLICATE KEY UPDATE catatan = COALESCE(VALUES(catatan), catatan), alasan = VALUES(alasan)",
+        (p["id"], r["kode"] if r else None, no, (r["so"] or "")[:200] if r else None, r["project_name"] if r else None,
+         _sofg_alasan(r) if r else None, catatan, g.user["username"], g.user["nama"]),
+    )
+    tid = (db.query_one("SELECT id FROM app_so_fg_temuan WHERE periode_id = %s AND kode = %s", (p["id"], r["kode"])) if r
+           else db.query_one("SELECT LAST_INSERT_ID() AS id"))["id"]
+    log.info("so fg %s temuan %s oleh %s", p["bulan"], no, g.user["username"])
+    return jsonify(ok=True, id=tid)
+
+
+@app.post("/api/so-fg/temuan/hapus")
+@_sofg_api
+def api_so_fg_temuan_hapus():
+    data = request.get_json(silent=True) or {}
+    p = _sofg_aktif(data)
+    if not p:
+        return _sofg_tutup()
+    try:
+        tid = int(data.get("id"))
+    except (TypeError, ValueError):
+        return jsonify(pesan="Data tidak valid."), 400
+    db.query("DELETE FROM app_so_fg_temuan WHERE id = %s AND periode_id = %s", (tid, p["id"]))
+    log.info("so fg %s temuan %s dihapus oleh %s", p["bulan"], tid, g.user["username"])
+    return jsonify(ok=True)
+
+
+@app.post("/api/so-fg/mulai")
+@_sofg_api
+def api_so_fg_mulai():
+    data = request.get_json(silent=True) or {}
+    bulan = str(data.get("bulan", ""))
+    try:
+        mulai, selesai = date.fromisoformat(str(data.get("mulai"))), date.fromisoformat(str(data.get("selesai")))
+    except ValueError:
+        return jsonify(pesan="Tanggal periode belum benar."), 400
+    if not POLA_PERIODE.match(bulan) or selesai < mulai or (selesai - mulai).days > 100:
+        return jsonify(pesan="Tanggal periode belum benar."), 400
+    akhir = db.query_one("SELECT MAX(bulan) AS b FROM app_so_fg_periode WHERE brand = %s", (SOFG_BRAND,))["b"]
+    if akhir and bulan <= akhir:
+        return jsonify(pesan="Periode ini sudah pernah dimulai."), 409
+    u, lama, perintah = g.user, _sofg_periode(), []
+    if lama:
+        sisa = [r for r in _sofg_hasil(lama, True) if "status" not in r]
+        rinci = _sofg_rinci() if sisa else {}
+        perintah.append(("DELETE FROM app_so_fg_hasil WHERE periode_id = %s AND status = 'BELUM'", (lama["id"],)))
+        for i in range(0, len(sisa), 200):
+            isi = [_sofg_isi(lama["id"], "BELUM", r, rinci.get(r["kode"], []), None, None) for r in sisa[i:i + 200]]
+            perintah.append((SQL_SOFG_MASUK + ", ".join([NILAI_SOFG] * len(isi)), [v for b in isi for v in b]))
+        perintah.append(("UPDATE app_so_fg_periode SET aktif = NULL, ditutup_oleh = %s, ditutup_pada = NOW() WHERE id = %s",
+                         (u["username"], lama["id"])))
+    perintah.append(("INSERT INTO app_so_fg_periode (brand, bulan, mulai, selesai, aktif, dibuat_oleh) VALUES (%s, %s, %s, %s, 1, %s)",
+                     (SOFG_BRAND, bulan, mulai, selesai, u["username"])))
+    try:
+        db.transaksi(perintah)
+    except pymysql.err.IntegrityError:
+        return jsonify(pesan="Periode ini sudah pernah dimulai."), 409
+    log.info("so fg mulai %s oleh %s", bulan, u["username"])
+    return jsonify(ok=True, id=_sofg_periode()["id"])
+
+
+@app.post("/api/so-fg/batal")
+@_sofg_api
+def api_so_fg_batal():
+    p = _sofg_aktif(request.get_json(silent=True) or {})
+    if not p:
+        return _sofg_tutup()
+    isi = db.query_one(
+        "SELECT (SELECT COUNT(*) FROM app_so_fg_hasil WHERE periode_id = %s AND status <> 'BELUM') "
+        "+ (SELECT COUNT(*) FROM app_so_fg_temuan WHERE periode_id = %s) AS n", (p["id"], p["id"]))["n"]
+    if isi:
+        return jsonify(pesan="Periode ini sudah ada hasil cek."), 409
+    lama = db.query_one("SELECT id FROM app_so_fg_periode WHERE brand = %s AND id <> %s ORDER BY bulan DESC LIMIT 1", (SOFG_BRAND, p["id"]))
+    perintah = [("DELETE FROM app_so_fg_hasil WHERE periode_id = %s", (p["id"],)),
+                ("DELETE FROM app_so_fg_periode WHERE id = %s", (p["id"],))]
+    if lama:
+        perintah += [("DELETE FROM app_so_fg_hasil WHERE periode_id = %s AND status = 'BELUM'", (lama["id"],)),
+                     ("UPDATE app_so_fg_periode SET aktif = 1, ditutup_oleh = NULL, ditutup_pada = NULL WHERE id = %s", (lama["id"],))]
+    db.transaksi(perintah)
+    log.info("so fg batal %s oleh %s", p["bulan"], g.user["username"])
+    return jsonify(ok=True)
+
+
+@app.get("/api/so-fg/export")
+@_sofg_api
+def api_so_fg_export():
+    p = _sofg_periode(request.args.get("periode", type=int) or 0)
+    if not p:
+        return jsonify(pesan="Periode tidak ditemukan."), 404
+    rows = _sofg_hasil(p)
+    simpan = {r["kode"]: json.loads(r["item"] or "[]") for r in db.query(
+        "SELECT kode, item FROM app_so_fg_hasil WHERE periode_id = %s", (p["id"],))}
+    live = _sofg_rinci() if p["aktif"] else {}
+    utama, rinci = [], []
+    for r in rows:
+        status = r.get("status") or "BELUM"
+        label, no, dicek = SOFG_LABEL[status], _fppp_teks(r["kode"]), status != "BELUM"
+        utama.append([no, r["kode"], r["so"], r["project_code"], r["project_name"], r["customer"], int(r["n_siap"] or 0),
+                      int(r["n_total"] or 0), r["qty"], label, (r["oleh"] or r["username"]) if dicek else "",
+                      r["waktu"].strftime("%Y-%m-%d %H:%M") if dicek else ""])
+        for i in (simpan if dicek or not p["aktif"] else live).get(r["kode"], []):
+            rinci.append([no, r["kode"], i["so"], i["item"], i["nama"], i["opening"], i["unit"], i["lebar"] or None, i["tinggi"] or None,
+                          i["pesan"], i["qty"], label])
+    temuan = [[t["no_fppp"], t["kode"], t["so"], t["project_name"], t["alasan"] or "Dicatat manual", t["catatan"], t["oleh"] or t["username"],
+               t["waktu"].strftime("%Y-%m-%d %H:%M")] for t in db.query(
+        "SELECT * FROM app_so_fg_temuan WHERE periode_id = %s ORDER BY waktu, id", (p["id"],))]
+    nama = f"{BULAN_ID[int(p['bulan'][5:]) - 1].title()} {p['bulan'][:4]}"
+    log.info("Export so fg %s fppp=%s item=%s temuan=%s oleh %s", p["bulan"], len(utama), len(rinci), len(temuan), g.user["username"])
+    return _kirim_xlsx([
+        {"nama": "Hasil SO", "kolom": ["No FPPP", "Kode FPPP", "SO", "Kode Project", "Nama Project", "Customer", "Item Siap", "Total Item",
+                                       "Qty di Gudang", "Hasil", "Dicek Oleh", "Waktu"], "baris": utama},
+        {"nama": "Detail Item", "kolom": ["No FPPP", "Kode FPPP", "SO", "Item No", "Nama Item", "Opening", "Unit", "Lebar", "Tinggi",
+                                          "Qty Order", "Qty di Gudang", "Hasil"], "baris": rinci},
+        {"nama": "Temuan", "kolom": ["No FPPP", "Kode FPPP", "SO", "Nama Project", "Keterangan", "Catatan", "Dicatat Oleh", "Waktu"],
+         "baris": temuan},
+    ], f"SO FG {nama}")
 
 
 
