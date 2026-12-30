@@ -2616,6 +2616,17 @@ def _gaya_attr(gaya):
 
 
 def _sel_xlsx(ref, v, gaya=0):
+    if isinstance(v, dict):
+        gaya, isi = v.get("gaya", gaya), v.get("v")
+        if isi is None or isi == "":
+            return f'<c r="{ref}"{_gaya_attr(gaya)}/>'
+        angka_ = isinstance(isi, (int, float, Decimal))
+        if not angka_:
+            isi = xml_esc(POLA_XML_BURUK.sub("", str(isi))[:32000])
+        if v.get("f"):
+            return f'<c r="{ref}"{"" if angka_ else chr(32) + "t=" + chr(34) + "str" + chr(34)}{_gaya_attr(gaya)}><f>{xml_esc(v["f"])}</f><v>{isi}</v></c>'
+        return (f'<c r="{ref}"{_gaya_attr(gaya)}><v>{isi}</v></c>' if angka_
+                else f'<c r="{ref}" t="inlineStr"{_gaya_attr(gaya)}><is><t xml:space="preserve">{isi}</t></is></c>')
     if v is None or v == "":
         return f'<c r="{ref}"{_gaya_attr(gaya)}/>'
     if isinstance(v, bool):
@@ -2645,6 +2656,7 @@ def _xlsx(sheets):
         lebar = [min(60, max(10, len(k) + 2)) for k in kolom]
         for b in baris[:500]:
             for j, v in enumerate(b[:len(kolom)]):
+                v = v.get("v") if isinstance(v, dict) else v
                 panjang = len(f"{v:,.0f}") if isinstance(v, (int, float, Decimal)) and not isinstance(v, bool) else len(str(v or ""))
                 lebar[j] = min(60, max(lebar[j], panjang + 2))
         xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
@@ -2653,7 +2665,7 @@ def _xlsx(sheets):
         if lebar:
             xml.append("<cols>" + "".join(f'<col min="{j + 1}" max="{j + 1}" width="{w}" customWidth="1"/>' for j, w in enumerate(lebar)) + "</cols>")
         xml.append("<sheetData>")
-        xml.append('<row r="1">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}1", k, 1) for j, k in enumerate(kolom)) + "</row>")
+        xml.append('<row r="1">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}1", k, sh.get("gaya_kepala", 1)) for j, k in enumerate(kolom)) + "</row>")
         r = 1
         pink = sh.get("pink") or []
         for n, b in enumerate(baris):
@@ -2664,7 +2676,7 @@ def _xlsx(sheets):
             r += 1
             xml.append(f'<row r="{r}">' + "".join(_sel_xlsx(f"{_kol_xlsx(j)}{r}", v, 1) for j, v in enumerate(list(total)[:len(kolom)])) + "</row>")
         xml.append("</sheetData>")
-        if kolom and baris:
+        if kolom and baris and not sh.get("tanpa_filter"):
             xml.append(f'<autoFilter ref="A1:{_kol_xlsx(len(kolom) - 1)}{len(baris) + 1}"/>')
         xml.append("</worksheet>")
         lembar.append((nama, "".join(xml)))
@@ -2692,21 +2704,27 @@ def _xlsx(sheets):
                    + f'<Relationship Id="rId{len(lembar) + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
         z.writestr("xl/styles.xml",
                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-                   '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.##"/></numFmts>'
-                   '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+                   '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.##"/><numFmt numFmtId="165" formatCode="#,##0;-#,##0;&quot;-&quot;"/></numFmts>'
+                   '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>'
+                   '<font><b/><sz val="11"/><color rgb="FFFF0000"/><name val="Calibri"/></font></fonts>'
                    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
                    '<fill><patternFill patternType="solid"><fgColor rgb="FFEEF0F4"/><bgColor indexed="64"/></patternFill></fill>'
                    '<fill><patternFill patternType="solid"><fgColor rgb="FFFDE2E7"/><bgColor indexed="64"/></patternFill></fill></fills>'
-                   '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+                   '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
+                   '<border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders>'
                    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-                   '<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+                   '<cellXfs count="18"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
                    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
                    '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
                    '<xf numFmtId="3" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>'
                    '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
                    '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
                    '<xf numFmtId="3" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>'
-                   '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/></cellXfs>'
+                   '<xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/>'
+                   '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+                   + "".join(f'<xf numFmtId="{n}" fontId="{f}" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>'
+                             for f in (0, 1, 2) for n in (0, 165, 10)) +
+                   '</cellXfs>'
                    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
         for i, (_, xml) in enumerate(lembar, 1):
             z.writestr(f"xl/worksheets/sheet{i}.xml", xml)
@@ -2732,7 +2750,7 @@ def api_export_xlsx():
         if len(sh["baris"]) > MAKS_BARIS_XLSX:
             return jsonify(pesan=f"Maksimal {MAKS_BARIS_XLSX} baris per sheet."), 400
         bersih.append({"nama": sh.get("nama"), "kolom": sh["kolom"][:200],
-                       "baris": [b for b in sh["baris"] if isinstance(b, list)],
+                       "baris": [[str(v) if isinstance(v, dict) else v for v in b] for b in sh["baris"] if isinstance(b, list)],
                        "total": sh.get("total") if isinstance(sh.get("total"), list) else None})
     log.info("Export xlsx %s: %s sheet, %s baris, oleh %s", data.get("nama"), len(bersih),
              sum(len(s["baris"]) for s in bersih), g.user["username"] if g.user else "-")
@@ -3641,6 +3659,13 @@ SOFG_LABEL = {"BELUM": "Belum dicek", "ADA": "Ada", "TIDAK": "Tidak ada"}
 POLA_FPPP = re.compile(r"^[A-Za-z][0-9]{7}$")
 BATAS_QTY = 0.0001
 _CACHE_SOFG = {}
+SOFG_STATUS_FPPP = (
+    ("Lunas", "BU Astral"), ("Belum Bayar", "Finance AR"), ("Sudah Bayar Tahap II (Pengambilan)", "BU Astral"),
+    ("Belum Tagih (FPPP <100%)", "WS"), ("Done Tagih (Tempo)", "BU Astral"),
+)
+SOFG_LUNAS, SOFG_BELUM_BAYAR, SOFG_TAHAP_II, SOFG_BELUM_TAGIH, SOFG_TEMPO = (k for k, _ in SOFG_STATUS_FPPP)
+SOFG_URUT_STATUS = (SOFG_BELUM_TAGIH, SOFG_BELUM_BAYAR, SOFG_TEMPO, SOFG_TAHAP_II, SOFG_LUNAS)
+SOFG_TOLERANSI = 1000
 SOFG_KOLOM = "periode_id, kode, status, so, project_code, project_name, customer, n_siap, n_total, qty, username, oleh, waktu"
 
 
@@ -3657,7 +3682,7 @@ def _sofg_urut(r):
 def _sofg_item(saring=""):
     return (
         "(SELECT l.brand, l.document_no AS so_no, l.item_no AS item, MAX(" + FPPP_KODE + ") AS kode, MAX(l.description) AS nama, "
-        "MAX(l.lebar) AS lebar, MAX(l.tinggi) AS tinggi, MIN(l.line_no) AS urut, SUM(l.quantity) AS pesan, "
+        "SUM(l.line_amount) AS nilai, MAX(g.tgl_fg) AS tgl_jadi, MAX(l.lebar) AS lebar, MAX(l.tinggi) AS tinggi, MIN(l.line_no) AS urut, SUM(l.quantity) AS pesan, "
         "LEAST(SUM(l.quantity), GREATEST(0, MAX(COALESCE(g.qty_fg, 0)))) AS jadi, "
         "GREATEST(SUM(l.quantity_shipped), MAX(COALESCE(s.qty_ship, 0))) AS kirim, MAX(s.tgl_ship) AS tgl_kirim "
         "FROM bc_sales_line l "
@@ -3767,6 +3792,96 @@ def _sofg_temuan(ps):
     } for r in db.query("SELECT * FROM app_so_fg_temuan WHERE periode_id IN %s ORDER BY waktu DESC, id DESC", (tuple(pid),))]
 
 
+def _sofg_top(kode):
+    k = str(kode or "").upper().replace(" ", "")
+    angka_ = [int(x) for x in re.findall(r"\d+", k)]
+    if "DAY" in k:
+        return {"dp": 0.0, "tahap": 1, "tempo": True}
+    if "FULL" in k or k in ("CBD", "COD"):
+        return {"dp": 1.0, "tahap": 1, "tempo": False}
+    if len(angka_) > 1 and sum(angka_) == 100:
+        return {"dp": sum(angka_[:-1]) / 100, "tahap": len(angka_), "tempo": len(angka_) > 2 or k.endswith("AD")}
+    return {"dp": min(100, angka_[0]) / 100 if angka_ else 0.5, "tahap": 2, "tempo": k.endswith("AD")}
+
+
+def _sofg_pi_terbuka(so_list):
+    hasil = {}
+    for r in db.query(
+        "SELECT h.nomor_so AS so_no, h.due_date, UPPER(COALESCE(h.work_description, '')) AS ket FROM bc_proforma_header h "
+        "JOIN (SELECT document_no, SUM(line_amount) AS nilai FROM bc_proforma_line GROUP BY document_no) l ON l.document_no = h.no "
+        "WHERE h.nomor_so IN %s AND h.missing_in_bc_since IS NULL AND COALESCE(h.is_batal, 0) = 0 "
+        "AND l.nilai - COALESCE(h.proforma_amount_paid_bc, 0) > %s ORDER BY h.posting_date, h.no",
+        (tuple(so_list), SOFG_TOLERANSI),
+    ):
+        hasil[r["so_no"]] = r
+    return hasil
+
+
+def _sofg_nilai_status(f, sebelum, so, top, pi, kini):
+    kontrak, bayar, tagih, dp = so["kontrak"], so["cash"], so["pi"], top["dp"]
+    if kontrak <= 0 or bayar >= kontrak - SOFG_TOLERANSI:
+        return SOFG_LUNAS, 0
+    if not f["selesai"]:
+        return SOFG_BELUM_TAGIH, 0
+    batas_awal = min(kontrak, sebelum + dp * max(0, kontrak - sebelum))
+    batas = min(kontrak, sebelum + f["nilai"] + dp * max(0, kontrak - sebelum - f["nilai"]))
+    if bayar >= batas - SOFG_TOLERANSI and dp < 1:
+        return SOFG_LUNAS, 0
+    kurang_dp = max(0, dp * kontrak - bayar)
+    if tagih >= batas - SOFG_TOLERANSI or top["tahap"] < 3:
+        ket = pi["ket"] if pi else ""
+        belum_tempo = bool(pi and pi["due_date"] and pi["due_date"] >= kini)
+        berjangka = top["tempo"] or re.search(r"DUE\s*DATE", ket)
+        if tagih >= batas - SOFG_TOLERANSI and "SEBELUM BARANG" not in ket and berjangka and (belum_tempo or not pi):
+            return SOFG_TEMPO, 0
+        porsi = min(1, f["nilai"] / kontrak)
+        return SOFG_BELUM_BAYAR, round(max(0, batas - max(bayar, batas_awal)) + kurang_dp * porsi)
+    if kurang_dp <= SOFG_TOLERANSI:
+        return SOFG_TAHAP_II, 0
+    return SOFG_BELUM_BAYAR, round(kurang_dp * min(1, f["nilai"] / kontrak))
+
+
+def _sofg_status_fppp(rows):
+    kode_so = {(r["brand"], r["kode"]) for r in rows}
+    so_list = sorted({x.strip() for r in rows for x in (r["so"] or "").split(",") if x.strip()})
+    if not so_list:
+        return {}
+    kini = datetime.now(WIB).date()
+    posisi = _posisi_kontrak(so_list)
+    pi = _sofg_pi_terbuka(so_list)
+    top = {}
+    for r in db.query("SELECT no, payment_terms_code, amount_including_vat AS nilai FROM bc_sales_header "
+                      "WHERE no IN %s AND missing_in_bc_since IS NULL AND amount_including_vat <> 0", (tuple(so_list),)):
+        top[r["no"]] = _sofg_top(r["payment_terms_code"])
+        if posisi[r["no"]]["kontrak"] <= 0:
+            posisi[r["no"]]["kontrak"] = float(r["nilai"])
+    per_so = {}
+    for r in db.query(
+        "SELECT x.brand, x.so_no, UPPER(x.kode) AS kode, SUM(x.nilai) AS nilai, MIN(x.jadi >= x.pesan - %s) AS selesai, "
+        "MIN(x.kirim >= x.pesan - %s) AS terkirim, MAX(x.tgl_jadi) AS tgl FROM " + _sofg_item("AND l.document_no IN %s ")
+        + "GROUP BY x.brand, x.so_no, x.kode",
+        [BATAS_QTY, BATAS_QTY, SOFG_BRAND, tuple(so_list)],
+    ):
+        per_so.setdefault(r["so_no"], []).append({**r, "nilai": float(r["nilai"] or 0), "selesai": bool(r["selesai"])})
+    hasil = {}
+    for so_no, isi in per_so.items():
+        if so_no not in top:
+            continue
+        isi.sort(key=lambda f: (not f["selesai"], not f["terkirim"], f["tgl"] or date.max, f["kode"]))
+        sebelum = 0
+        for f in isi:
+            k = (f["brand"], f["kode"])
+            if k in kode_so:
+                status, nilai = _sofg_nilai_status(f, sebelum, posisi[so_no], top[so_no], pi.get(so_no), kini)
+                lama = hasil.get(k)
+                if lama:
+                    status, nilai = min(status, lama[0], key=SOFG_URUT_STATUS.index), nilai + lama[1]
+                hasil[k] = (status, nilai if status == SOFG_BELUM_BAYAR else 0)
+            if f["selesai"]:
+                sebelum += f["nilai"]
+    return hasil
+
+
 def _sofg_bulan_kini():
     kini = datetime.now(WIB).date()
     return _bulan_geser(kini.strftime("%Y-%m"), 0 if kini.day >= SOFG_TGL_GANTI else -1)
@@ -3775,12 +3890,21 @@ def _sofg_bulan_kini():
 def _sofg_ganti(brand, lama, bulan):
     perintah = []
     if lama:
-        sisa = [r for r in _sofg_hasil({brand: lama}, True) if "status" not in r]
+        semua = _sofg_hasil({brand: lama}, True)
+        status_fppp = _sofg_status_fppp(semua)
+        sisa = [r for r in semua if "status" not in r]
         rinci = _sofg_rinci((brand,)) if sisa else {}
         perintah.append(("DELETE FROM app_so_fg_hasil WHERE periode_id = %s AND status = 'BELUM'", (lama["id"],)))
         for i in range(0, len(sisa), 200):
             isi = [_sofg_isi(lama["id"], "BELUM", r, rinci.get((brand, r["kode"]), []), None, None) for r in sisa[i:i + 200]]
             perintah.append((SQL_SOFG_MASUK + ", ".join([NILAI_SOFG] * len(isi)), [v for b in isi for v in b]))
+        for status, _ in SOFG_STATUS_FPPP:
+            kode = [k for (_, k), v in status_fppp.items() if v[0] == status]
+            if kode:
+                perintah.append(("UPDATE app_so_fg_hasil SET status_fppp = %s, nilai_tagihan = 0 WHERE periode_id = %s AND kode IN %s",
+                                 (status, lama["id"], tuple(kode))))
+        perintah += [("UPDATE app_so_fg_hasil SET nilai_tagihan = %s WHERE periode_id = %s AND kode = %s", (v[1], lama["id"], k))
+                     for (_, k), v in status_fppp.items() if v[1]]
         perintah.append(("UPDATE app_so_fg_periode SET aktif = NULL, ditutup_oleh = 'otomatis', ditutup_pada = NOW() WHERE id = %s",
                          (lama["id"],)))
     perintah.append((
@@ -4054,6 +4178,32 @@ def api_so_fg_temuan_hapus():
     return jsonify(ok=True)
 
 
+def _sofg_summary(utama):
+    akhir, hasil = max(2, len(utama) + 1), list(SOFG_LABEL.values())[1:] + [SOFG_LABEL["BELUM"]]
+    baris_total = len(SOFG_STATUS_FPPP) + 2
+
+    def kolom(huruf):
+        return f"'Hasil SO'!${huruf}$2:${huruf}${akhir}"
+
+    baris = []
+    for n, (status, pj) in enumerate(SOFG_STATUS_FPPP, 2):
+        isi = [r for r in utama if r[9] == status]
+        dasar = 15 if status == SOFG_BELUM_BAYAR else 9
+        baris.append([
+            {"v": status, "gaya": dasar if dasar == 15 else 12},
+            {"f": f"COUNTIF({kolom('J')},A{n})", "v": len(isi), "gaya": dasar + 1},
+            {"f": f"IF(B${baris_total}=0,0,B{n}/B${baris_total})", "v": len(isi) / len(utama) if utama else 0, "gaya": dasar + 2},
+            {"f": f"SUMIF({kolom('J')},A{n},{kolom('K')})", "v": sum(r[10] or 0 for r in isi), "gaya": dasar + 1},
+            {"v": pj, "gaya": dasar},
+        ] + [{"f": f'COUNTIFS({kolom("J")},$A{n},{kolom("M")},{huruf}$1)', "v": sum(r[12] == h for r in isi), "gaya": dasar + 1}
+             for huruf, h in zip("FGH", hasil)])
+    angka_ = [{"f": f"SUM({huruf}2:{huruf}{baris_total - 1})", "v": sum(b[j]["v"] for b in baris), "gaya": 14 if huruf == "C" else 13}
+              for j, huruf in ((1, "B"), (2, "C"), (3, "D"), (5, "F"), (6, "G"), (7, "H"))]
+    baris.append([{"v": "Total", "gaya": 12}, *angka_[:3], {"v": "-", "gaya": 12}, *angka_[3:]])
+    return {"nama": "Summary", "tanpa_filter": True, "gaya_kepala": 8, "baris": baris,
+            "kolom": ["Status FPPP", "Jumlah FPPP", "Persentase", "Total Nilai Tagihan (IDR)", "Penanggung Jawab (Pendingan)", *hasil]}
+
+
 @app.get("/api/so-fg/export")
 @_sofg_api
 def api_so_fg_export():
@@ -4063,16 +4213,24 @@ def api_so_fg_export():
         return jsonify(pesan="Periode tidak ditemukan."), 404
     rows = _sofg_hasil(ps)
     pid = {p["id"]: b for b, p in ps.items()}
-    simpan = {(pid[r["periode_id"]], r["kode"]): json.loads(r["item"] or "[]") for r in db.query(
-        "SELECT periode_id, kode, item FROM app_so_fg_hasil WHERE periode_id IN %s", (tuple(pid),))}
+    simpan, status_fppp = {}, {}
+    for r in db.query("SELECT periode_id, kode, item, status_fppp, nilai_tagihan FROM app_so_fg_hasil WHERE periode_id IN %s", (tuple(pid),)):
+        k = (pid[r["periode_id"]], r["kode"])
+        simpan[k] = json.loads(r["item"] or "[]")
+        if r["status_fppp"] and not ps[k[0]]["aktif"]:
+            status_fppp[k] = (r["status_fppp"], float(r["nilai_tagihan"] or 0))
+    status_fppp = {**_sofg_status_fppp([r for r in rows if (r["brand"], r["kode"]) not in status_fppp]), **status_fppp}
     aktif = [b for b, p in ps.items() if p["aktif"]]
     live = _sofg_rinci(aktif) if aktif else {}
-    utama, rinci = [], []
+    utama, rinci, pj = [], [], dict(SOFG_STATUS_FPPP)
     for r in rows:
         status = r.get("status") or "BELUM"
         label, no, dicek = SOFG_LABEL[status], _fppp_teks(r["kode"]), status != "BELUM"
+        status_, nilai = status_fppp.get((r["brand"], r["kode"]), ("", 0))
         utama.append([r["brand"], no, r["so"], r["project_code"], r["project_name"], r["customer"], int(r["n_siap"] or 0),
-                      int(r["n_total"] or 0), r["qty"], label, (r["oleh"] or r["username"]) if dicek else "",
+                      int(r["n_total"] or 0), r["qty"], status_, nilai or None,
+                      {"f": f'IFERROR(VLOOKUP(J{len(utama) + 2},Summary!$A$2:$E${len(SOFG_STATUS_FPPP) + 1},5,FALSE),"")', "v": pj.get(status_, "")},
+                      label, (r["oleh"] or r["username"]) if dicek else "",
                       r["waktu"].strftime("%Y-%m-%d %H:%M") if dicek else ""])
         for i in (simpan if dicek or r["brand"] not in aktif else live).get((r["brand"], r["kode"]), []):
             rinci.append([r["brand"], no, i["so"], i["item"], i["nama"], i["opening"], i["unit"], i["lebar"] or None, i["tinggi"] or None,
@@ -4085,11 +4243,12 @@ def api_so_fg_export():
     log.info("Export so fg %s %s fppp=%s item=%s temuan=%s oleh %s", ",".join(brand), bulan, len(utama), len(rinci), len(temuan), g.user["username"])
     return _kirim_xlsx([
         {"nama": "Hasil SO", "kolom": ["Brand", "No FPPP", "SO", "Kode Project", "Nama Project", "Customer", "Item Siap", "Total Item",
-                                       "Qty di Gudang", "Hasil", "Dicek Oleh", "Waktu"], "baris": utama},
+                                       "Qty di Gudang", "Status FPPP", "Nilai Tagihan (IDR)", "Penanggung Jawab", "Hasil", "Dicek Oleh", "Waktu"], "baris": utama},
         {"nama": "Detail Item", "kolom": ["Brand", "No FPPP", "SO", "Item No", "Nama Item", "Opening", "Unit", "Lebar", "Tinggi",
                                           "Qty Order", "Qty di Gudang", "Hasil"], "baris": rinci},
         {"nama": "Temuan", "kolom": ["Brand", "No FPPP", "SO", "Nama Project", "Aplikator", "Keterangan", "Catatan", "Dicatat Oleh", "Waktu"],
          "baris": temuan},
+        _sofg_summary(utama),
     ], f"SO FG {' '.join(brand)} {nama}")
 
 
