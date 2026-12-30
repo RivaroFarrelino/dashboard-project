@@ -2,28 +2,21 @@
 {% block content %}
 <div class="sg" id="sg">
   <header class="sg-atas">
-    <div class="sg-judul">
-      <h1>SO FG</h1>
-      <button type="button" class="sg-periode" id="sg-periode" aria-haspopup="dialog" hidden><span></span><svg viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></svg></button>
-    </div>
+    <h1>SO FG</h1>
+    <a class="sg-excel" id="sg-excel" href="#" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Excel</a>
+    <button type="button" class="sg-periode" id="sg-periode" aria-haspopup="dialog" hidden><span></span><svg viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></svg></button>
     <div class="sg-hitung" id="sg-hitung" aria-live="polite" hidden><b id="sg-selesai">0</b><span id="sg-total">/ 0</span></div>
     <div class="sg-ukur" id="sg-ukur" role="img" aria-label="" hidden></div>
-    <div class="sg-alat" id="sg-alat" hidden>
-      <div class="sg-mode" id="sg-mode" role="group" aria-label="Tampilan FPPP">
-        <button type="button" data-m="no" aria-pressed="true">No. FPPP</button>
-        <button type="button" data-m="kode" aria-pressed="false">Kode</button>
-      </div>
-      <a class="sg-excel" id="sg-excel" href="#"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Excel</a>
-    </div>
     <button type="button" class="sg-lanjut" id="sg-lanjut" hidden></button>
   </header>
 
   <div class="sg-bar" id="sg-bar" hidden>
-    <div class="sg-tabs" id="sg-tabs" role="tablist" data-tab="belum">
-      <button type="button" role="tab" data-v="belum" aria-selected="true"><b>0</b><span>Belum dicek</span></button>
-      <button type="button" role="tab" data-v="ada" aria-selected="false"><b>0</b><span>Ada</span></button>
-      <button type="button" role="tab" data-v="tidak" aria-selected="false"><b>0</b><span>Tidak ada</span></button>
-      <button type="button" role="tab" data-v="temuan" aria-selected="false"><b>0</b><span>Temuan</span></button>
+    <div class="sg-tabs" id="sg-tabs" role="group" aria-label="Tampilkan" data-tab="semua">
+      <button type="button" data-v="semua" aria-pressed="true"><b>0</b><span>Semua</span></button>
+      <button type="button" data-v="belum" aria-pressed="false"><b>0</b><span>Belum</span></button>
+      <button type="button" data-v="ada" aria-pressed="false"><b>0</b><span>Ada</span></button>
+      <button type="button" data-v="tidak" aria-pressed="false"><b>0</b><span>Tidak ada</span></button>
+      <button type="button" data-v="temuan" aria-pressed="false"><b>0</b><span>Temuan</span></button>
     </div>
     <div class="sg-cari">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
