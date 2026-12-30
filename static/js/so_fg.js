@@ -16,7 +16,7 @@
   const antri = new Map();
   let mode = 'no';
   try { if (localStorage.getItem('sofg_mode') === 'kode') mode = 'kode'; } catch (e) { mode = 'no'; }
-  const st = { batas: PER_LAYAR, item: new Map(), sejak: '', muatPada: 0, rows: [], temuan: [], periode: null, daftar: [], berikut: '', luar: [], urutCari: 0, jeda: 0, tab: 'belum', q: '', buka: new Set(), kunci: -1000, toast: 0 };
+  const st = { batas: PER_LAYAR, item: new Map(), sejak: '', muatPada: 0, rows: [], temuan: [], periode: null, daftar: [], luar: [], urutCari: 0, jeda: 0, tab: 'belum', q: '', buka: new Set(), kunci: -1000, toast: 0 };
   const diam = matchMedia('(prefers-reduced-motion: reduce)');
 
   const kata = () => st.q.toLowerCase().split(/[\s/]+/).filter(Boolean);
@@ -42,7 +42,6 @@
   const tampil = () => (st.tab === 'temuan' ? st.temuan : st.rows.filter(r => r.status === st.tab)).filter(cocok).sort(urut);
   const aktif = () => !!(st.periode && st.periode.aktif);
   const namaBulan = b => `${BULAN[Number(b.slice(5, 7)) - 1]} ${b.slice(0, 4)}`;
-  const geserBulan = (b, n) => { const d = new Date(Number(b.slice(0, 4)), Number(b.slice(5, 7)) - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   const rentang = p => `${tgl(p.mulai)} – ${tgl(p.selesai)}`;
   const tgl = w => `${Number(w.slice(8, 10))} ${NAMA_BULAN[Number(w.slice(5, 7)) - 1]} ${w.slice(0, 4)}`;
   const nomor = no => { const i = no.indexOf('/'); return i > 0 ? `<b>${esc(no.slice(0, i))}</b><span>${esc(no.slice(i))}</span>` : `<b>${esc(no)}</b>`; };
@@ -209,17 +208,10 @@
   }
 
   function gambarPeriode() {
-    const ada_ = !!st.periode;
-    ['sg-periode', 'sg-hitung', 'sg-ukur', 'sg-alat', 'sg-bar'].forEach(i => { $(i).hidden = !ada_; });
+    ['sg-periode', 'sg-hitung', 'sg-ukur', 'sg-alat', 'sg-bar'].forEach(i => { $(i).hidden = false; });
     const b = $('sg-lanjut');
     b.hidden = true;
-    if (!ada_) {
-      $('sg-list').innerHTML = '';
-      b.hidden = false;
-      b.dataset.ke = 'mulai';
-      b.textContent = `Mulai SO ${namaBulan(st.berikut)}`;
-      return;
-    }
+    $('sg-periode').disabled = st.daftar.length < 2;
     $('sg-periode').querySelector('span').textContent = namaBulan(st.periode.bulan);
     $('sg-excel').href = `/api/so-fg/export?periode=${st.periode.id}`;
     const kini = st.daftar.find(p => p.aktif);
@@ -227,10 +219,6 @@
       b.hidden = false;
       b.dataset.ke = kini.id;
       b.textContent = `Kembali ke ${namaBulan(kini.bulan)}`;
-    } else if (st.periode.aktif && sekarang().slice(0, 10) > st.periode.selesai) {
-      b.hidden = false;
-      b.dataset.ke = 'mulai';
-      b.textContent = `Mulai SO ${namaBulan(st.berikut)}`;
     }
     gambar();
   }
@@ -259,46 +247,8 @@
         const kini = p.id === st.periode.id;
         const n = kini ? st.rows.filter(r => r.status !== 'belum').length : p.dicek;
         return `<button type="button" data-p="${esc(p.id)}" aria-current="${kini}"><b>${namaBulan(p.bulan)}</b><span>${rentang(p)}</span><em>${fmtAngka.format(n)} / ${fmtAngka.format(p.total)}</em></button>`;
-      }).join('')}</div>
-      <button type="submit" class="sg-utama">Mulai SO ${namaBulan(st.berikut)}</button>
-      ${aktif() && !st.temuan.length && st.rows.every(r => r.status === 'belum') ? `<button type="button" class="sg-batal" data-batal>Batalkan SO ${namaBulan(st.periode.bulan)}</button>` : ''}`, () => lembarMulai(st.berikut));
-    const batal = lembar.querySelector('[data-batal]');
-    if (batal) batal.onclick = () => { lembar.close(); batalkan(st.periode.id); };
+      }).join('')}</div>`);
     lembar.querySelector('.sg-pilih').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { lembar.close(); muat(b.dataset.p); } };
-  }
-
-  async function batalkan(id) {
-    try {
-      await kirimJson('/api/so-fg/batal', { periode: id });
-      await muat('');
-    } catch (e) { pesan('tidak', esc(e.message), 'Muat ulang', () => muat('')); }
-  }
-
-  function lembarMulai(bulan) {
-    const kini = st.daftar.find(p => p.aktif);
-    const sisa = kini && kini.id === st.periode.id ? st.rows.filter(r => r.status === 'belum').length : kini ? kini.total - kini.dicek : 0;
-    bukaLembar(`<h2>Mulai SO</h2>
-      <div class="sg-langkah"><button type="button" data-g="-1" aria-label="Bulan sebelumnya"${st.daftar.length && bulan <= st.berikut ? ' disabled' : ''}><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button><b>${namaBulan(bulan)}</b><button type="button" data-g="1" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg></button></div>
-      <div class="dua"><label>Mulai<input type="date" id="sg-mulai" value="${bulan}-21" required></label><label>Selesai<input type="date" id="sg-akhir" value="${geserBulan(bulan, 1)}-20" required></label></div>
-      ${kini ? `<p>SO ${namaBulan(kini.bulan)} ditutup${sisa ? `, ${fmtAngka.format(sisa)} FPPP belum dicek` : ''}.</p>` : ''}
-      <button type="submit" class="sg-utama">Mulai SO ${namaBulan(bulan)}</button>
-      <button type="button" class="sg-batal" data-tutup>Batal</button>`, async () => {
-      const mulai = $('sg-mulai').value;
-      const selesai = $('sg-akhir').value;
-      if (!mulai || !selesai || selesai < mulai) { $('sg-akhir').focus(); return; }
-      const tombol = lembar.querySelector('.sg-utama');
-      tombol.disabled = true;
-      tombol.textContent = 'Memulai…';
-      try {
-        const d = await kirimJson('/api/so-fg/mulai', { bulan, mulai, selesai });
-        lembar.close();
-        st.tab = 'belum';
-        await muat(d.id);
-        scrollTo({ top: 0 });
-        pesan('belum', `<b>SO ${namaBulan(bulan)}</b> dimulai`, 'Urungkan', () => batalkan(d.id));
-      } catch (e) { lembar.close(); pesan('tidak', esc(e.message), 'Coba lagi', () => lembarMulai(bulan)); }
-    });
-    lembar.querySelector('.sg-langkah').onclick = e => { const b = e.target.closest('[data-g]'); if (b && !b.disabled) lembarMulai(geserBulan(bulan, Number(b.dataset.g))); };
   }
 
   function lembarTemuan(r) {
@@ -507,7 +457,7 @@
 
   $('sg-ukur').innerHTML = '<i></i>'.repeat(GARIS);
   $('sg-periode').addEventListener('click', lembarPeriode);
-  $('sg-lanjut').addEventListener('click', e => { if (e.currentTarget.dataset.ke === 'mulai') lembarMulai(st.berikut); else muat(e.currentTarget.dataset.ke); });
+  $('sg-lanjut').addEventListener('click', e => muat(e.currentTarget.dataset.ke));
   $('sg-luar').addEventListener('click', e => {
     const c = e.target.closest('[data-catat]');
     if (c) lembarTemuan(st.luar.find(r => r.kode === c.dataset.catat));
@@ -527,7 +477,7 @@
     try {
       const d = await ambilJson(`/api/so-fg${id ? `?periode=${encodeURIComponent(id)}` : ''}`);
       if (diam_ && (antri.size || g || lembar.open)) return;
-      Object.assign(st, { periode: d.periode, daftar: d.daftar, berikut: d.berikut, temuan: d.temuan, sejak: d.kini, muatPada: Date.now(), rows: d.rows.map((r, i) => ({ ...r, urutan: i })) });
+      Object.assign(st, { periode: d.periode, daftar: d.daftar, temuan: d.temuan, sejak: d.kini, muatPada: Date.now(), rows: d.rows.map((r, i) => ({ ...r, urutan: i })) });
       st.item.clear();
       if (!diam_) {
         Object.assign(st, { q: '', luar: [], batas: PER_LAYAR });
