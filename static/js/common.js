@@ -79,7 +79,7 @@ async function mintaJson(url, opsi, pesanPutus, pesanGagal) {
     keLogin();
     throw new Error((data && data.pesan) || 'Sesi berakhir. Silakan login lagi.');
   }
-  if (!res.ok) throw new Error((data && data.pesan) || pesanGagal);
+  if (!res.ok) throw Object.assign(new Error((data && data.pesan) || pesanGagal), { status: res.status });
   return data;
 }
 
