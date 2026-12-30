@@ -21,7 +21,7 @@ SALES_POST = {"/logout", "/akun/password", "/api/brand", "/api/export/xlsx",
                "/api/data-bermasalah/konfirmasi", "/api/data-bermasalah/batal"}
 SALES_TOLAK = ("/penagihan-fg", "/ots-piutang", "/api/ots-piutang", "/proforma-fg", "/perubahan-data", "/data-sales", "/pengguna", "/komisi", "/api/penagihan",
                "/api/proforma", "/api/data-sales", "/api/pengguna", "/api/komisi", "/api/perubahan/kalender",
-               "/api/perubahan/sales")
+               "/api/perubahan/sales", "/so-fg", "/api/so-fg")
 MAKS_GAGAL_USER = 5
 MAKS_GAGAL_IP = 20
 MENIT_KUNCI = 15
