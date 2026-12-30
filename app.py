@@ -8,12 +8,11 @@ import time
 import zipfile
 from io import BytesIO
 from xml.sax.saxutils import escape as xml_esc
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
 from urllib import error as urlerror, request as urlrequest
 
-import pymysql
 from flask import Flask, Response, g, jsonify, redirect, render_template, request, session
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
@@ -3635,6 +3634,8 @@ def api_omzet_closing_batal():
 
 SOFG_BRAND = "AST"
 SOFG_TTL = 60
+SOFG_TGL_GANTI = 21
+WIB = timezone(timedelta(hours=7))
 SOFG_STATUS = {"belum": "BELUM", "ada": "ADA", "tidak": "TIDAK"}
 SOFG_LABEL = {"BELUM": "Belum dicek", "ADA": "Ada", "TIDAK": "Tidak ada"}
 POLA_FPPP = re.compile(r"^[A-Za-z][0-9]{7}$")
@@ -3755,12 +3756,45 @@ def _sofg_temuan(p):
     } for r in db.query("SELECT * FROM app_so_fg_temuan WHERE periode_id = %s ORDER BY waktu DESC, id DESC", (p["id"],))]
 
 
-def _sofg_berikut():
-    akhir = db.query_one("SELECT MAX(bulan) AS b FROM app_so_fg_periode WHERE brand = %s", (SOFG_BRAND,))["b"]
-    if akhir:
-        return _bulan_geser(akhir, 1)
-    kini = date.fromisoformat(_sofg_kini()[:10])
-    return _bulan_geser(kini.strftime("%Y-%m"), 0 if kini.day >= 21 else -1)
+def _sofg_bulan_kini():
+    kini = datetime.now(WIB).date()
+    return _bulan_geser(kini.strftime("%Y-%m"), 0 if kini.day >= SOFG_TGL_GANTI else -1)
+
+
+def _sofg_ganti(lama, bulan):
+    perintah = []
+    if lama:
+        sisa = [r for r in _sofg_hasil(lama, True) if "status" not in r]
+        rinci = _sofg_rinci() if sisa else {}
+        perintah.append(("DELETE FROM app_so_fg_hasil WHERE periode_id = %s AND status = 'BELUM'", (lama["id"],)))
+        for i in range(0, len(sisa), 200):
+            isi = [_sofg_isi(lama["id"], "BELUM", r, rinci.get(r["kode"], []), None, None) for r in sisa[i:i + 200]]
+            perintah.append((SQL_SOFG_MASUK + ", ".join([NILAI_SOFG] * len(isi)), [v for b in isi for v in b]))
+        perintah.append(("UPDATE app_so_fg_periode SET aktif = NULL, ditutup_oleh = 'otomatis', ditutup_pada = NOW() WHERE id = %s",
+                         (lama["id"],)))
+    perintah.append((
+        "INSERT INTO app_so_fg_periode (brand, bulan, mulai, selesai, aktif, dibuat_oleh) VALUES (%s, %s, %s, %s, 1, 'otomatis') "
+        "ON DUPLICATE KEY UPDATE aktif = 1, ditutup_oleh = NULL, ditutup_pada = NULL",
+        (SOFG_BRAND, bulan, f"{bulan}-{SOFG_TGL_GANTI:02d}", f"{_bulan_geser(bulan, 1)}-{SOFG_TGL_GANTI - 1:02d}"),
+    ))
+    db.transaksi(perintah)
+    log.info("so fg ganti periode %s ke %s", lama["bulan"] if lama else "-", bulan)
+
+
+def _sofg_periode_kini():
+    bulan = _sofg_bulan_kini()
+    p = _sofg_periode()
+    if p and p["bulan"] >= bulan:
+        return p
+    if db.query_one("SELECT GET_LOCK('so_fg_periode', 30) AS k")["k"] != 1:
+        return p
+    try:
+        p = _sofg_periode()
+        if not p or p["bulan"] < bulan:
+            _sofg_ganti(p, bulan)
+    finally:
+        db.query("SELECT RELEASE_LOCK('so_fg_periode')")
+    return _sofg_periode()
 
 
 def _sofg_alasan(r):
@@ -3789,7 +3823,7 @@ def _sofg_api(f):
 
 
 def _sofg_aktif(data):
-    p = _sofg_periode()
+    p = _sofg_periode_kini()
     try:
         cocok = p and int(data.get("periode")) == p["id"]
     except (TypeError, ValueError):
@@ -3798,7 +3832,7 @@ def _sofg_aktif(data):
 
 
 def _sofg_tutup():
-    return jsonify(pesan="Periode SO sudah ditutup."), 409
+    return jsonify(pesan="Periode SO sudah berganti."), 409
 
 
 @app.get("/so-fg")
@@ -3811,25 +3845,21 @@ def page_so_fg():
 @app.get("/api/so-fg")
 @_sofg_api
 def api_so_fg():
-    aktif = _sofg_periode()
+    aktif = _sofg_periode_kini()
     pid = request.args.get("periode", type=int)
-    p = _sofg_periode(pid) if pid else aktif
+    p = (_sofg_periode(pid) if pid else None) or aktif
     kini = _sofg_kini()
     daftar = db.query(
         "SELECT p.id, p.bulan, p.mulai, p.selesai, COALESCE(p.aktif, 0) AS aktif, COUNT(h.kode) AS total, "
         "COALESCE(SUM(h.status <> 'BELUM'), 0) AS dicek FROM app_so_fg_periode p LEFT JOIN app_so_fg_hasil h ON h.periode_id = p.id "
         "WHERE p.brand = %s GROUP BY p.id ORDER BY p.bulan DESC", (SOFG_BRAND,))
-    if not p and daftar:
-        p = _sofg_periode(daftar[0]["id"])
-    rows = _sofg_hasil(p) if p else []
+    rows = _sofg_hasil(p)
     for d in daftar:
         d["aktif"], d["dicek"] = bool(d["aktif"]), int(d["dicek"])
         if d["aktif"]:
             d["total"] = len(rows) if p["id"] == d["id"] else len(_sofg_hasil(aktif))
-    if p:
-        p["aktif"] = bool(p["aktif"])
-    return jsonify(periode=p, daftar=daftar, berikut=_sofg_berikut(), kini=kini,
-                   rows=[_sofg_baris(r) for r in rows], temuan=_sofg_temuan(p) if p else [])
+    p["aktif"] = bool(p["aktif"])
+    return jsonify(periode=p, daftar=daftar, kini=kini, rows=[_sofg_baris(r) for r in rows], temuan=_sofg_temuan(p))
 
 
 @app.get("/api/so-fg/ubah")
@@ -3987,62 +4017,6 @@ def api_so_fg_temuan_hapus():
         return jsonify(pesan="Data tidak valid."), 400
     db.query("DELETE FROM app_so_fg_temuan WHERE id = %s AND periode_id = %s", (tid, p["id"]))
     log.info("so fg %s temuan %s dihapus oleh %s", p["bulan"], tid, g.user["username"])
-    return jsonify(ok=True)
-
-
-@app.post("/api/so-fg/mulai")
-@_sofg_api
-def api_so_fg_mulai():
-    data = request.get_json(silent=True) or {}
-    bulan = str(data.get("bulan", ""))
-    try:
-        mulai, selesai = date.fromisoformat(str(data.get("mulai"))), date.fromisoformat(str(data.get("selesai")))
-    except ValueError:
-        return jsonify(pesan="Tanggal periode belum benar."), 400
-    if not POLA_PERIODE.match(bulan) or selesai < mulai or (selesai - mulai).days > 100:
-        return jsonify(pesan="Tanggal periode belum benar."), 400
-    akhir = db.query_one("SELECT MAX(bulan) AS b FROM app_so_fg_periode WHERE brand = %s", (SOFG_BRAND,))["b"]
-    if akhir and bulan <= akhir:
-        return jsonify(pesan="Periode ini sudah pernah dimulai."), 409
-    u, lama, perintah = g.user, _sofg_periode(), []
-    if lama:
-        sisa = [r for r in _sofg_hasil(lama, True) if "status" not in r]
-        rinci = _sofg_rinci() if sisa else {}
-        perintah.append(("DELETE FROM app_so_fg_hasil WHERE periode_id = %s AND status = 'BELUM'", (lama["id"],)))
-        for i in range(0, len(sisa), 200):
-            isi = [_sofg_isi(lama["id"], "BELUM", r, rinci.get(r["kode"], []), None, None) for r in sisa[i:i + 200]]
-            perintah.append((SQL_SOFG_MASUK + ", ".join([NILAI_SOFG] * len(isi)), [v for b in isi for v in b]))
-        perintah.append(("UPDATE app_so_fg_periode SET aktif = NULL, ditutup_oleh = %s, ditutup_pada = NOW() WHERE id = %s",
-                         (u["username"], lama["id"])))
-    perintah.append(("INSERT INTO app_so_fg_periode (brand, bulan, mulai, selesai, aktif, dibuat_oleh) VALUES (%s, %s, %s, %s, 1, %s)",
-                     (SOFG_BRAND, bulan, mulai, selesai, u["username"])))
-    try:
-        db.transaksi(perintah)
-    except pymysql.err.IntegrityError:
-        return jsonify(pesan="Periode ini sudah pernah dimulai."), 409
-    log.info("so fg mulai %s oleh %s", bulan, u["username"])
-    return jsonify(ok=True, id=_sofg_periode()["id"])
-
-
-@app.post("/api/so-fg/batal")
-@_sofg_api
-def api_so_fg_batal():
-    p = _sofg_aktif(request.get_json(silent=True) or {})
-    if not p:
-        return _sofg_tutup()
-    isi = db.query_one(
-        "SELECT (SELECT COUNT(*) FROM app_so_fg_hasil WHERE periode_id = %s AND status <> 'BELUM') "
-        "+ (SELECT COUNT(*) FROM app_so_fg_temuan WHERE periode_id = %s) AS n", (p["id"], p["id"]))["n"]
-    if isi:
-        return jsonify(pesan="Periode ini sudah ada hasil cek."), 409
-    lama = db.query_one("SELECT id FROM app_so_fg_periode WHERE brand = %s AND id <> %s ORDER BY bulan DESC LIMIT 1", (SOFG_BRAND, p["id"]))
-    perintah = [("DELETE FROM app_so_fg_hasil WHERE periode_id = %s", (p["id"],)),
-                ("DELETE FROM app_so_fg_periode WHERE id = %s", (p["id"],))]
-    if lama:
-        perintah += [("DELETE FROM app_so_fg_hasil WHERE periode_id = %s AND status = 'BELUM'", (lama["id"],)),
-                     ("UPDATE app_so_fg_periode SET aktif = 1, ditutup_oleh = NULL, ditutup_pada = NULL WHERE id = %s", (lama["id"],))]
-    db.transaksi(perintah)
-    log.info("so fg batal %s oleh %s", p["bulan"], g.user["username"])
     return jsonify(ok=True)
 
 
