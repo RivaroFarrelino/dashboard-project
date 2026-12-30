@@ -118,16 +118,13 @@ def _muat_user():
     if time.time() > float(session.get("exp", 0)):
         session.clear()
         return None
-    kolom = (
-        "SELECT id, username, nama, peran, is_active, harus_ganti, versi_sesi, {akses}"
+    u = db.query_one(
+        "SELECT id, username, nama, peran, brand_akses, is_active, harus_ganti, versi_sesi, "
         "DATE_FORMAT(last_login_at, '%%Y-%%m-%%d %%H:%%i') AS last_login_at, "
         "DATE_FORMAT(password_changed_at, '%%Y-%%m-%%d %%H:%%i') AS password_changed_at "
-        "FROM app_user WHERE id = %s"
+        "FROM app_user WHERE id = %s",
+        (uid,),
     )
-    try:
-        u = db.query_one(kolom.format(akses="brand_akses, "), (uid,))
-    except Exception:
-        u = db.query_one(kolom.format(akses=""), (uid,))
     if not u or not u["is_active"] or u["versi_sesi"] != session.get("ver"):
         session.clear()
         return None
@@ -341,13 +338,16 @@ def _data_pengguna(data):
         return None, None, None, "Nama minimal 2 karakter."
     if peran not in PERAN:
         return None, None, None, "Pilih peran yang tersedia."
-    if peran != "SALES":
+    minta = data.get("brand")
+    if peran == "ADMIN" or (peran == "FINANCE" and minta is None):
         return nama, peran, None, None
-    minta = data.get("brand") if isinstance(data.get("brand"), list) else []
-    minta = {str(b).upper() for b in minta}
-    akses = [b for b in current_app.config.get("BRAND_KODE", []) if b in minta]
+    minta = {str(b).upper() for b in minta} if isinstance(minta, list) else set()
+    semua = current_app.config.get("BRAND_KODE", [])
+    akses = [b for b in semua if b in minta]
     if not akses:
-        return None, None, None, "Pilih minimal satu brand untuk Sales."
+        return None, None, None, "Pilih minimal satu brand."
+    if peran == "FINANCE" and len(akses) == len(semua):
+        return nama, peran, None, None
     return nama, peran, ",".join(akses), None
 
 
