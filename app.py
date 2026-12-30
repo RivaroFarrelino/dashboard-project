@@ -3663,7 +3663,7 @@ def _sofg_item(saring=""):
         "FROM bc_sales_line l "
         "LEFT JOIN app_calc_item_fg g ON g.item_no = l.item_no "
         "LEFT JOIN app_calc_ship s ON s.order_no = l.document_no AND s.item_no = l.item_no "
-        "WHERE " + FG_COND + " AND " + FPPP_KODE + " REGEXP '^[A-Za-z][0-9]{7}$' " + saring
+        "WHERE " + FG_COND + " AND " + FPPP_KODE + " REGEXP '^[A-Za-z][0-9]{7}$' AND l.line_amount > 0 " + saring
         + "GROUP BY l.brand, l.document_no, l.item_no) x "
     )
 
@@ -3679,7 +3679,7 @@ def _sofg_rekap(brand, saring="", params=(), akhir=""):
         "SUM(h.missing_in_bc_since IS NULL AND x.jadi - x.kirim > %s) AS n_siap, "
         "SUM(IF(h.missing_in_bc_since IS NULL, GREATEST(0, x.jadi - x.kirim), 0)) AS qty, "
         "SUM(x.pesan) AS pesan, SUM(LEAST(x.kirim, x.pesan)) AS kirim, SUM(x.jadi) AS jadi, MAX(x.tgl_kirim) AS tgl_kirim "
-        "FROM " + _sofg_item(saring) + "JOIN bc_sales_header h ON h.no = x.so_no GROUP BY x.brand, x.kode " + akhir,
+        "FROM " + _sofg_item(saring) + "JOIN bc_sales_header h ON h.no = x.so_no AND h.amount_including_vat <> 0 GROUP BY x.brand, x.kode " + akhir,
         [BATAS_QTY, tuple(brand), *params],
     )
 
@@ -3703,7 +3703,7 @@ def _sofg_rinci(brand, kode=None):
     for r in db.query(
         "SELECT x.brand, UPPER(x.kode) AS kode, x.so_no, x.item, x.nama, x.pesan, x.jadi - x.kirim AS qty, i.kode_unit, i.kode_opening, "
         "COALESCE(NULLIF(i.lebar, 0), x.lebar) AS lebar, COALESCE(NULLIF(i.tinggi, 0), x.tinggi) AS tinggi "
-        "FROM " + _sofg_item(saring) + "JOIN bc_sales_header h ON h.no = x.so_no AND h.missing_in_bc_since IS NULL "
+        "FROM " + _sofg_item(saring) + "JOIN bc_sales_header h ON h.no = x.so_no AND h.amount_including_vat <> 0 AND h.missing_in_bc_since IS NULL "
         "LEFT JOIN bc_item i ON i.no = x.item WHERE x.jadi - x.kirim > %s "
         "ORDER BY x.brand, x.kode, x.so_no, COALESCE(i.kode_opening, 'zzz'), i.kode_unit, x.urut",
         [tuple(brand), *params, BATAS_QTY],
@@ -3763,7 +3763,7 @@ def _sofg_temuan(ps):
     pid = {p["id"]: b for b, p in ps.items()}
     return [{
         "id": r["id"], "brand": pid[r["periode_id"]], "kode": r["kode"], "no": r["no_fppp"], "so": r["so"], "project": r["project_name"],
-        "alasan": r["alasan"], "catatan": r["catatan"] or "", "oleh": _sofg_oleh(r), "waktu": r["waktu"].strftime("%Y-%m-%d %H:%M:%S"),
+        "aplikator": r["aplikator"], "alasan": r["alasan"], "catatan": r["catatan"] or "", "oleh": _sofg_oleh(r), "waktu": r["waktu"].strftime("%Y-%m-%d %H:%M:%S"),
     } for r in db.query("SELECT * FROM app_so_fg_temuan WHERE periode_id IN %s ORDER BY waktu DESC, id DESC", (tuple(pid),))]
 
 
@@ -3998,29 +3998,39 @@ def api_so_fg_temuan():
     p, tolak = _sofg_aktif(data)
     if tolak:
         return tolak
-    catatan = str(data.get("catatan") or "").strip()[:300] or None
+    def isi(nama, batas):
+        return str(data.get(nama) or "").strip()[:batas] or None
+
+    catatan, project, aplikator, no = isi("catatan", 300), isi("project", 100), isi("aplikator", 100), isi("no", 60)
     if data.get("id"):
         try:
             tid = int(data["id"])
         except (TypeError, ValueError):
             return jsonify(pesan="Data tidak valid."), 400
-        if not db.query_one("SELECT id FROM app_so_fg_temuan WHERE id = %s AND periode_id = %s", (tid, p["id"])):
+        lama = db.query_one("SELECT kode FROM app_so_fg_temuan WHERE id = %s AND periode_id = %s", (tid, p["id"]))
+        if not lama:
             return jsonify(pesan="Temuan sudah dihapus."), 404
-        db.query("UPDATE app_so_fg_temuan SET catatan = %s WHERE id = %s", (catatan, tid))
+        if lama["kode"]:
+            db.query("UPDATE app_so_fg_temuan SET catatan = %s WHERE id = %s", (catatan, tid))
+        elif not no:
+            return jsonify(pesan="Isi nomor FPPP."), 400
+        else:
+            db.query("UPDATE app_so_fg_temuan SET no_fppp = %s, project_name = %s, aplikator = %s, catatan = %s WHERE id = %s",
+                     (no, project, aplikator, catatan, tid))
         return jsonify(ok=True, id=tid)
-    kode = str(data.get("kode") or data.get("no") or "").strip().upper()
+    kode = str(data.get("kode") or no or "").strip().upper()
     r = next(iter(_sofg_rekap((p["brand"],), SQL_SOFG_KODE, [kode, f"{kode}%"])), None) if POLA_FPPP.match(kode) else None
     if r and int(r["n_siap"] or 0):
-        return jsonify(pesan=f"{kode} ada di list."), 409
-    no = _fppp_teks(kode) if r else str(data.get("no") or "").strip()[:60]
+        return jsonify(pesan=f"{_fppp_teks(kode)} ada di list."), 409
+    no = _fppp_teks(kode) if r else no
     if not no:
         return jsonify(pesan="Isi nomor FPPP."), 400
     db.query(
-        "INSERT INTO app_so_fg_temuan (periode_id, kode, no_fppp, so, project_name, alasan, catatan, username, oleh, waktu) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW()) "
+        "INSERT INTO app_so_fg_temuan (periode_id, kode, no_fppp, so, project_name, aplikator, alasan, catatan, username, oleh, waktu) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW()) "
         "ON DUPLICATE KEY UPDATE catatan = COALESCE(VALUES(catatan), catatan), alasan = VALUES(alasan)",
-        (p["id"], r["kode"] if r else None, no, (r["so"] or "")[:200] if r else None, r["project_name"] if r else None,
-         _sofg_alasan(r) if r else None, catatan, g.user["username"], g.user["nama"]),
+        (p["id"], r["kode"] if r else None, no, (r["so"] or "")[:200] if r else None, r["project_name"] if r else project,
+         aplikator, _sofg_alasan(r) if r else None, catatan, g.user["username"], g.user["nama"]),
     )
     tid = (db.query_one("SELECT id FROM app_so_fg_temuan WHERE periode_id = %s AND kode = %s", (p["id"], r["kode"])) if r
            else db.query_one("SELECT LAST_INSERT_ID() AS id"))["id"]
@@ -4061,24 +4071,24 @@ def api_so_fg_export():
     for r in rows:
         status = r.get("status") or "BELUM"
         label, no, dicek = SOFG_LABEL[status], _fppp_teks(r["kode"]), status != "BELUM"
-        utama.append([r["brand"], no, r["kode"], r["so"], r["project_code"], r["project_name"], r["customer"], int(r["n_siap"] or 0),
+        utama.append([r["brand"], no, r["so"], r["project_code"], r["project_name"], r["customer"], int(r["n_siap"] or 0),
                       int(r["n_total"] or 0), r["qty"], label, (r["oleh"] or r["username"]) if dicek else "",
                       r["waktu"].strftime("%Y-%m-%d %H:%M") if dicek else ""])
         for i in (simpan if dicek or r["brand"] not in aktif else live).get((r["brand"], r["kode"]), []):
-            rinci.append([r["brand"], no, r["kode"], i["so"], i["item"], i["nama"], i["opening"], i["unit"], i["lebar"] or None, i["tinggi"] or None,
+            rinci.append([r["brand"], no, i["so"], i["item"], i["nama"], i["opening"], i["unit"], i["lebar"] or None, i["tinggi"] or None,
                           i["pesan"], i["qty"], label])
-    temuan = [[pid[t["periode_id"]], t["no_fppp"], t["kode"], t["so"], t["project_name"], t["alasan"] or "Dicatat manual", t["catatan"], t["oleh"] or t["username"],
+    temuan = [[pid[t["periode_id"]], t["no_fppp"], t["so"], t["project_name"], t["aplikator"], t["alasan"] or "Dicatat manual", t["catatan"], t["oleh"] or t["username"],
                t["waktu"].strftime("%Y-%m-%d %H:%M")] for t in db.query(
         "SELECT * FROM app_so_fg_temuan WHERE periode_id IN %s ORDER BY waktu, id", (tuple(pid),))]
     bulan = request.args["periode"]
     nama = f"{BULAN_ID[int(bulan[5:]) - 1].title()} {bulan[:4]}"
     log.info("Export so fg %s %s fppp=%s item=%s temuan=%s oleh %s", ",".join(brand), bulan, len(utama), len(rinci), len(temuan), g.user["username"])
     return _kirim_xlsx([
-        {"nama": "Hasil SO", "kolom": ["Brand", "No FPPP", "Kode FPPP", "SO", "Kode Project", "Nama Project", "Customer", "Item Siap", "Total Item",
+        {"nama": "Hasil SO", "kolom": ["Brand", "No FPPP", "SO", "Kode Project", "Nama Project", "Customer", "Item Siap", "Total Item",
                                        "Qty di Gudang", "Hasil", "Dicek Oleh", "Waktu"], "baris": utama},
-        {"nama": "Detail Item", "kolom": ["Brand", "No FPPP", "Kode FPPP", "SO", "Item No", "Nama Item", "Opening", "Unit", "Lebar", "Tinggi",
+        {"nama": "Detail Item", "kolom": ["Brand", "No FPPP", "SO", "Item No", "Nama Item", "Opening", "Unit", "Lebar", "Tinggi",
                                           "Qty Order", "Qty di Gudang", "Hasil"], "baris": rinci},
-        {"nama": "Temuan", "kolom": ["Brand", "No FPPP", "Kode FPPP", "SO", "Nama Project", "Keterangan", "Catatan", "Dicatat Oleh", "Waktu"],
+        {"nama": "Temuan", "kolom": ["Brand", "No FPPP", "SO", "Nama Project", "Aplikator", "Keterangan", "Catatan", "Dicatat Oleh", "Waktu"],
          "baris": temuan},
     ], f"SO FG {' '.join(brand)} {nama}")
 
