@@ -13,7 +13,7 @@
   const JEDA_CEK = 15000;
   const JEDA_MUAT = 600000;
   const antri = new Map();
-  const st = { batas: PER_LAYAR, item: new Map(), sejak: '', muatPada: 0, rows: [], temuan: [], brand: [], periode: null, daftar: [], luar: [], urutCari: 0, jeda: 0, tab: 'semua', q: '', buka: new Set(), kunci: -1000, terakhir: null, toast: 0 };
+  const st = { batas: PER_LAYAR, item: new Map(), sejak: '', muatPada: 0, rows: [], temuan: [], brand: [], periode: null, daftar: [], luar: [], urutCari: 0, jeda: 0, tab: 'semua', q: '', buka: new Set(), kunci: -1000, toast: 0 };
   const diam = matchMedia('(prefers-reduced-motion: reduce)');
 
   const kata = () => st.q.toLowerCase().split(/[\s/]+/).filter(Boolean);
@@ -29,22 +29,26 @@
     const urutNo = r.no.split('/')[0];
     return (urutNo.startsWith(no) || urutNo.replace(/^0+/, '').startsWith(no)) && k.slice(1).every(x => (/^\d+$/.test(x) ? r.no.split('/').slice(1).some(b => b === x || (b.length === 4 && b.endsWith(x))) : isi.includes(x)));
   };
-  const urut = (a, b) => {
-    if (st.tab === 'ada' || st.tab === 'tidak') return urutBaru(a, b);
+  const urutPas = (a, b) => {
     const n = Number(nomorCari(kata()));
-    if (n) {
-      const beda = (parseInt(b.no, 10) === n) - (parseInt(a.no, 10) === n);
-      if (beda) return beda;
-    }
-    return a.urutan - b.urutan;
+    return n ? (parseInt(b.no, 10) === n) - (parseInt(a.no, 10) === n) : 0;
   };
   const urutBaru = (a, b) => (b.waktu || '').localeCompare(a.waktu || '');
-  const tampil = () => {
-    const temuan = st.temuan.filter(cocok).sort(urutBaru);
-    if (st.tab === 'temuan') return [...(aktif() ? [{ jenis: 'catat' }] : []), ...temuan];
-    const rows = st.rows.filter(r => (st.tab === 'semua' || r.status === st.tab) && cocok(r)).sort(urut);
-    return st.tab === 'semua' && temuan.length ? [...rows, { jenis: 'judul' }, ...temuan] : rows;
+  const pilihan = {
+    belum: () => st.rows.filter(r => r.status === 'belum' && cocok(r)).sort((a, b) => urutPas(a, b) || a.urutan - b.urutan),
+    ada: () => st.rows.filter(r => r.status === 'ada' && cocok(r)).sort((a, b) => urutPas(a, b) || urutBaru(a, b)),
+    tidak: () => st.rows.filter(r => r.status === 'tidak' && cocok(r)).sort((a, b) => urutPas(a, b) || urutBaru(a, b)),
+    temuan: () => st.temuan.filter(cocok).sort(urutBaru)
   };
+  const tampil = () => {
+    if (st.tab === 'temuan') return [...(aktif() ? [{ jenis: 'catat' }] : []), ...pilihan.temuan()];
+    if (st.tab !== 'semua') return pilihan[st.tab]();
+    return ['ada', 'tidak', 'temuan'].reduce((isi, k) => {
+      const bagian = pilihan[k]();
+      return bagian.length ? [...isi, { jenis: k, n: bagian.length }, ...bagian] : isi;
+    }, pilihan.belum());
+  };
+  const kunciBaris = x => (x.jenis ? `j|${x.jenis}` : x.status ? `k|${kunci(x)}` : `t|${x.id}`);
   const aktif = () => !!(st.periode && st.periode.aktif);
   const namaBulan = b => `${BULAN[Number(b.slice(5, 7)) - 1]} ${b.slice(0, 4)}`;
   const rentang = p => `${tgl(p.mulai)} – ${tgl(p.selesai)}`;
@@ -187,8 +191,8 @@
   }
 
   const isiBaris = x => {
-    if (x.jenis === 'catat') return '<li class="sg-penuh"><button type="button" class="sg-manual" data-tambah>Catat temuan</button></li>';
-    if (x.jenis === 'judul') return '<li class="sg-judul-bagian">Temuan</li>';
+    if (x.jenis === 'catat') return '<li class="sg-penuh" data-j="catat"><button type="button" class="sg-manual" data-tambah>Catat temuan</button></li>';
+    if (x.jenis) return `<li class="sg-judul-bagian" data-j="${x.jenis}">${LABEL[x.jenis]}<span>${fmtAngka.format(x.n)}</span></li>`;
     return x.status ? baris(x) : barisTemuan(x);
   };
 
@@ -310,24 +314,45 @@
 
   const bersihkan = () => { st.q = ''; $('sg-q').value = ''; $('sg-hapus').hidden = true; cariLuar(); gambar(); };
 
+  function selaras() {
+    const list = $('sg-list');
+    const ada = new Map([...list.children].filter(x => x.style.position !== 'absolute').map(x => [x.dataset.k ? `k|${x.dataset.k}` : x.dataset.t ? `t|${x.dataset.t}` : `j|${x.dataset.j}`, x]));
+    const wadah = document.createElement('ul');
+    let acuan = list.firstElementChild;
+    const lewati = () => { while (acuan && acuan.style.position === 'absolute') acuan = acuan.nextElementSibling; };
+    tampil().slice(0, st.batas).forEach(x => {
+      const k = kunciBaris(x);
+      let el = ada.get(k);
+      if (el && x.jenis && x.jenis !== 'catat') el.querySelector('span').textContent = fmtAngka.format(x.n);
+      if (!el) { wadah.innerHTML = isiBaris(x); el = wadah.firstElementChild; }
+      ada.delete(k);
+      lewati();
+      if (el === acuan) acuan = acuan.nextElementSibling; else list.insertBefore(el, acuan);
+    });
+    ada.forEach(el => el.remove());
+  }
+
   function lepas(li, ke) {
     const list = $('sg-list');
-    if (diam.matches || !li.animate) { li.remove(); return; }
-    const lain = [...list.children].filter(x => x !== li);
-    const awal = new Map(lain.map(x => [x, x.getBoundingClientRect()]));
+    li.removeAttribute('data-k');
+    if (diam.matches || !li.animate) { li.remove(); selaras(); return; }
+    const awal = new Map([...list.children].filter(x => x !== li && x.style.position !== 'absolute').map(x => [x, x.getBoundingClientRect()]));
     const r = li.getBoundingClientRect();
     const kotak = list.getBoundingClientRect();
     const geser = new DOMMatrix(getComputedStyle(li.querySelector('.sg-kartu')).transform).m41;
     li.classList.add(ke === 'ada' ? 'geser-ada' : ke === 'tidak' ? 'geser-tidak' : 'x');
     Object.assign(li.style, { position: 'absolute', left: `${r.left - kotak.left}px`, top: `${r.top - kotak.top}px`, width: `${r.width}px`, zIndex: 0, pointerEvents: 'none' });
     list.style.position = 'relative';
+    selaras();
     const arah = ke === 'ada' ? 1 : -1;
     li.querySelector('.sg-kartu').animate([{ transform: `translateX(${geser}px)` }, { transform: `translateX(${arah * (r.width + 20)}px)` }], { duration: 190, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'forwards' });
     li.animate([{ opacity: 1 }, { opacity: 1, offset: .55 }, { opacity: 0 }], { duration: 240, fill: 'forwards' }).onfinish = () => li.remove();
-    lain.forEach(x => {
-      const a = awal.get(x);
-      if (a.top > innerHeight + 200 || a.bottom < -200) return;
+    [...list.children].forEach(x => {
+      if (x === li || x.style.position === 'absolute') return;
       const b = x.getBoundingClientRect();
+      if (b.top > innerHeight + 200 || b.bottom < -200) return;
+      const a = awal.get(x);
+      if (!a) { x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 230 }); return; }
       const dx = a.left - b.left;
       const dy = a.top - b.top;
       if (dx || dy) x.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.2,.8,.2,1)' });
@@ -350,18 +375,11 @@
     if (dari === ke) return;
     const lama = { status: dari, oleh: r.oleh, waktu: r.waktu };
     const li = cariLi(r);
-    const geser = li ? new DOMMatrix(getComputedStyle(li.querySelector('.sg-kartu')).transform).m41 : 0;
     r.status = ke;
     r.oleh = ke === 'belum' ? '' : 'Anda';
     r.waktu = sekarang();
     if (navigator.vibrate) navigator.vibrate(ke === 'tidak' ? [12, 40, 12] : 12);
-    if (li && st.tab === 'semua') {
-      li.outerHTML = baris(r);
-      const ganti = cariLi(r);
-      ganti.classList.add('tekan');
-      if (geser && !diam.matches) ganti.querySelector('.sg-kartu').animate([{ transform: `translateX(${geser}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,1.2,.4,1)' });
-      hitung(ke);
-    } else if (li && !batal) {
+    if (li && !batal) {
       lepas(li, ke);
       if (st.q && !tampil().length) setTimeout(bersihkan, 240);
       const c = hitung(ke);
@@ -411,7 +429,7 @@
   }
 
   const punya = li => st.rows.find(r => kunci(r) === li.dataset.k);
-  const boleh = r => { const t = performance.now(); const sama = st.tab !== 'semua' || st.terakhir === r; if (sama && t - st.kunci < 260) return false; st.kunci = t; st.terakhir = r; return true; };
+  const boleh = () => { const t = performance.now(); if (t - st.kunci < 260) return false; st.kunci = t; return true; };
 
   $('sg-list').addEventListener('click', e => {
     if (e.target.closest('[data-tambah]')) { lembarTemuan({ no: '' }); return; }
@@ -425,7 +443,7 @@
     }
     const r = punya(li);
     const aksi = e.target.closest('[data-ke]');
-    if (aksi) { if (boleh(r)) pindah(r, aksi.dataset.ke === r.status ? 'belum' : aksi.dataset.ke); return; }
+    if (aksi) { if (boleh()) pindah(r, aksi.dataset.ke === r.status ? 'belum' : aksi.dataset.ke); return; }
     if (li.dataset.geser) { delete li.dataset.geser; return; }
     if (!e.target.closest('.sg-info')) return;
     bukaTutup(r);
@@ -459,7 +477,7 @@
     setTimeout(() => { delete li.dataset.geser; }, 60);
     const r = punya(li);
     const ke = dx > 0 ? 'ada' : 'tidak';
-    if (!batal && Math.abs(dx) >= GESER && r.status !== ke && boleh(r)) { pindah(r, ke); return; }
+    if (!batal && Math.abs(dx) >= GESER && r.status !== ke && boleh()) { pindah(r, ke); return; }
     kartu.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,1.2,.4,1)' }).onfinish = () => li.classList.remove('geser-ada', 'geser-tidak');
     kartu.style.transform = '';
   };
