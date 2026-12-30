@@ -85,9 +85,10 @@ def handle_error(err):
 
 
 def akses_brand():
-    u = g.get("user")
-    if u and u.get("peran") == "SALES":
-        boleh = [b for b in str(u.get("brand_akses") or "").split(",") if b in BRANDS]
+    u = g.get("user") or {}
+    simpan = str(u.get("brand_akses") or "")
+    if u.get("peran") == "SALES" or (u.get("peran") == "FINANCE" and simpan):
+        boleh = [b for b in simpan.split(",") if b in BRANDS]
         return tuple(boleh) or (BRAND_AWAL,)
     return tuple(BRANDS)
 
@@ -146,6 +147,12 @@ def merk_cfg():
     return BRANDS[merk()]
 
 
+def so_boleh(so_no):
+    boleh = akses_brand()
+    return len(boleh) == len(BRANDS) or bool(db.query_one(
+        "SELECT 1 AS ada FROM bc_sales_header WHERE no = %s AND brand IN %s", (so_no, boleh)))
+
+
 def brand_so(so_no):
     r = db.query_one("SELECT brand FROM bc_sales_header WHERE no = %s", (so_no,))
     return r["brand"] if r and r["brand"] in BRANDS else merk()
@@ -157,7 +164,7 @@ def inject_globals():
     gk = grup_merk()
     pilih = merk_in()
     return {"brand_kode": merk(), "grup_kode": gk, "grup_nama": grup[gk]["nama"],
-            "brand_pilih": pilih, "brand_teks": ", ".join(BRANDS[b]["kode"] for b in pilih), "brand_semua": len(pilih) == len(grup[gk]["brand"]), "daftar_grup": grup,
+            "brand_pilih": pilih, "brand_teks": ", ".join(BRANDS[b]["kode"] for b in pilih), "brand_semua": len(pilih) == len(GRUP_BRAND[gk]["brand"]), "daftar_grup": grup,
             "semua_grup": GRUP_BRAND, "daftar_brand": BRANDS, "user": g.get("user"), "aset_v": ASET_VERSI,
             "notif_sales": _notif_sales()}
 
@@ -526,6 +533,8 @@ def api_project(kode):
 
 @app.get("/api/so/<so_no>/lines")
 def api_so_lines(so_no):
+    if not so_boleh(so_no):
+        return jsonify(pesan="SO tidak ditemukan."), 404
     rows = db.query(
         "SELECT line_no, item_no, nama_item, lebar, tinggi, qty, harga, nilai, is_fg, tgl_output, qty_output, "
         "prod_order_no, due_finish, tgl_ship, qty_ship, qty_tagih, pct_fg_finish, pct_ship "
@@ -545,7 +554,7 @@ def api_so_dokumen(so_no):
         "invoice_created, sisa_ots FROM v_project_so WHERE so_no = %s",
         (so_no,),
     )
-    if not so:
+    if not so or not so_boleh(so_no):
         return jsonify(pesan="SO tidak ditemukan."), 404
 
     proforma = db.query(
@@ -1594,7 +1603,7 @@ def api_proforma():
 @app.get("/api/proforma/<int:pid>")
 def api_proforma_detail(pid):
     row = db.query_one(SQL_PROFORMA + "WHERE p.id = %s", (pid,))
-    if not row:
+    if not row or not so_boleh(row["so_no"]):
         return jsonify(pesan="Proforma tidak ditemukan."), 404
     batch_tagih = (db.query_one("SELECT batch FROM app_proforma WHERE id = %s", (pid,)) or {}).get("batch", "").split("|")[0]
     items = db.query(
@@ -1624,6 +1633,8 @@ EDIT_PROFORMA = {
 @app.post("/api/proforma/<int:pid>/ubah")
 def api_proforma_ubah(pid):
     row = db.query_one("SELECT * FROM app_proforma WHERE id = %s", (pid,))
+    if row and not so_boleh(row["so_no"]):
+        return jsonify(pesan="Proforma tidak ditemukan."), 404
     if not row or row["status"] != "DIBUAT" or not row["pi_no"]:
         return jsonify(pesan="Proforma tidak bisa diubah."), 400
     data = request.get_json(silent=True) or {}
