@@ -29,16 +29,15 @@ BRANDS = {
     "OBA": {"nama": "Omnia Barak Amarisa"},
     "AKS": {"nama": "Alpha Kencana Sejahtera"},
     "QARAH": {"nama": "Qarah Elsali Karitu"},
-    "RSD": {"nama": "Residential"},
-    "RAE": {"nama": "Residential RAE"},
-    "RAS": {"nama": "Residential RAS"},
+    "RSD": {"nama": "Allure Alluminio", "kode": "AA"},
+    "JBV": {"nama": "Jaira Bracha Victorino"},
 }
 for _k, _v in BRANDS.items():
     _v.setdefault("kode", _k)
 GRUP_BRAND = {
     "AST": {"nama": "Astral", "logo": "ASTRAL", "brand": ("AST", "ASTA", "CAR", "FOR")},
     "MAX": {"nama": "Alphamax", "logo": "MAX", "brand": ("MAX", "OBA", "AKS", "QARAH")},
-    "RSD": {"nama": "Residential", "logo": "RSD", "brand": ("RSD", "RAE", "RAS"),
+    "RSD": {"nama": "Residential", "logo": "RSD", "brand": ("RSD", "JBV"),
             "tanpa": ("komisi", "data-sales", "so-fg", "proforma-fg")},
 }
 RESIDENTIAL = GRUP_BRAND["RSD"]["brand"]
@@ -324,7 +323,7 @@ HAVING_STATUS = {
 @app.get("/api/projects/opsi")
 def api_projects_opsi():
     if request.args.get("untuk") == "omzet" and grup_merk() == "RSD":
-        sales = db.query("SELECT DISTINCT sales FROM app_omzet_residential WHERE brand IN %s AND sales IS NOT NULL ORDER BY sales",
+        sales = db.query("SELECT DISTINCT sales FROM v_omzet_residential WHERE brand IN %s AND sales IS NOT NULL ORDER BY sales",
                          (merk_in(),))
     else:
         sales = db.query(
@@ -453,6 +452,8 @@ def _valas_residential(so_rows):
         (tuple(r["so_no"] for r in so_rows),),
     )}
     for r in so_rows:
+        if r["brand"] == "JBV":
+            r["company"] = "JBV"
         a = asli.get(r["so_no"])
         if a:
             r.update(currency_code=a["mata_uang"], kurs=a["kurs"], kontrak_valas=a["kontrak"], nilai_so_valas=a["nilai_so"])
@@ -507,8 +508,8 @@ def api_project(kode):
             k["pct_tim"], k["nilai_tim"] = r["pct"], r["nilai"]
     omzet = {}
     for r in db.query(
-        "SELECT o.so_no, ROW_NUMBER() OVER (PARTITION BY o.so_no ORDER BY o.tanggal, o.id) AS omzet_ke, o.tanggal, "
-        "DATE_FORMAT(o.tanggal, '%%Y-%%m') AS bulan, o.nilai FROM app_omzet_residential o "
+        "SELECT o.so_no, ROW_NUMBER() OVER (PARTITION BY o.so_no ORDER BY o.omzet_ke, o.tanggal, o.urut) AS omzet_ke, o.tanggal, "
+        "DATE_FORMAT(o.tanggal, '%%Y-%%m') AS bulan, o.nilai FROM v_omzet_residential o "
         "JOIN bc_sales_header h ON h.no = o.so_no WHERE h.brand IN %s AND h.project_code = %s "
         "ORDER BY o.so_no, omzet_ke" if grup_merk() == "RSD" else
         "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai FROM v_omzet o "
@@ -673,24 +674,25 @@ def _tampil_omzet(brand, bln, buka):
 
 def _omzet_residential(dari, sampai, sales):
     rows = db.query(
-        "SELECT o.id, o.co_no, o.customer, o.project_code, o.alamat, o.kota, o.quo_no, o.penjual, o.sumber, o.tahap, o.so_no AS so_bc, "
+        "SELECT o.so_no, o.no_so, o.omzet_ke, o.customer, o.project_code, o.project_name, o.kota, o.co_no, o.quo_no, o.penjual, "
         "o.sales, o.arsitek, o.kontraktor, o.tanggal, o.nilai, o.fg_allure, o.fg_aluplus, o.brand "
-        "FROM app_omzet_residential o WHERE o.brand IN %s AND o.tanggal BETWEEN %s AND %s"
-        + (" AND o.sales = %s" if sales else "") + " ORDER BY o.tanggal DESC, o.id DESC",
+        "FROM v_omzet_residential o WHERE o.brand IN %s AND o.tanggal BETWEEN %s AND %s"
+        + (" AND o.sales = %s" if sales else "") + " ORDER BY o.tanggal DESC, o.no_so DESC, o.urut DESC",
         [merk_in(), dari, sampai] + ([sales] if sales else []),
     )
     per_sales = {}
     for r in rows:
-        r["so_no"] = r["co_no"] or r["quo_no"] or ""
-        r["project_name"] = r["alamat"]
+        r["ada_project"] = r["so_no"] is not None
+        r["so_no"] = r["no_so"] or r["co_no"] or ""
         r["status"] = "BARU"
-        r["omzet"] = [{"ke": 1, "tanggal": r["tanggal"], "bulan": r["tanggal"].strftime("%Y-%m"), "nilai": r["nilai"], "masuk": True}]
+        r["brand"] = BRANDS[r["brand"]]["kode"]
+        r["omzet"] = [{"ke": r["omzet_ke"], "tanggal": r["tanggal"], "bulan": r["tanggal"].strftime("%Y-%m"), "nilai": r["nilai"], "masuk": True}]
         x = per_sales.setdefault(r["sales"], {"sales": r["sales"], "omzet": 0.0, "jml": 0, "grup": None, "aturan": None,
                                               "batas_omzet": None, "achieve": False})
         x["omzet"] += float(r["nilai"] or 0)
         x["jml"] += 1
     return jsonify(dari=dari, sampai=sampai, satu_bulan=(dari.year, dari.month) == (sampai.year, sampai.month), rows=rows,
-                   sales=sorted(per_sales.values(), key=lambda x: -x["omzet"]), brand=[])
+                   sales=sorted(per_sales.values(), key=lambda x: -x["omzet"]), brand=[BRANDS[b]["kode"] for b in merk_in()])
 
 
 @app.get("/api/omzet/bulan")
@@ -698,7 +700,7 @@ def api_omzet_bulan():
     sales = _sales_arg(request.args)
     if grup_merk() == "RSD":
         return jsonify(db.query(
-            "SELECT DATE_FORMAT(tanggal, '%%Y-%%m') AS bulan, SUM(nilai) AS omzet, COUNT(*) AS jml FROM app_omzet_residential "
+            "SELECT DATE_FORMAT(tanggal, '%%Y-%%m') AS bulan, SUM(nilai) AS omzet, COUNT(*) AS jml FROM v_omzet_residential "
             "WHERE brand IN %s" + (" AND sales = %s" if sales else "") + " GROUP BY bulan ORDER BY bulan",
             [merk_in()] + ([sales] if sales else [])))
     rows = db.query(
@@ -1527,7 +1529,7 @@ def api_penagihan_tandai():
             if amount <= 0:
                 continue
             if amount > posisi.get(so_no, {}).get("sisa", 0) + 1:
-                return jsonify(pesan=f"Tagihan {so_no} melebihi sisa kontrak."), 400
+                return jsonify(pesan=f"Tagihan {db.TANDA.sub('', so_no)} melebihi sisa kontrak."), 400
             lunas_kontrak = amount >= posisi.get(so_no, {}).get("sisa", 0) - 1
             tipe = "Final" if usul[so_no]["tipe"] == "Final" and lunas_kontrak else "Phase"
             hasil = _buat_proforma(so_no, usul[so_no], amount, tipe, batch, oleh,
@@ -1550,7 +1552,7 @@ def api_penagihan_tandai():
             if total < 0 or total > 1e13:
                 return jsonify(pesan="Total tagihan tidak boleh minus."), 400
             if total > posisi.get(so_no, {}).get("sisa", 0) + 1:
-                return jsonify(pesan=f"Tagihan {so_no} melebihi sisa kontrak."), 400
+                return jsonify(pesan=f"Tagihan {db.TANDA.sub('', so_no)} melebihi sisa kontrak."), 400
             item_so = [b for b in ubah if b["so_no"] == so_no]
             dpp = [max(0.0, float(b["line_amount"] or 0)) for b in item_so]
             jumlah = sum(dpp)
@@ -2701,7 +2703,7 @@ def _sel_xlsx(ref, v, gaya=0):
             return f'<c r="{ref}"{_gaya_attr(gaya)}/>'
         angka_ = isinstance(isi, (int, float, Decimal))
         if not angka_:
-            isi = xml_esc(POLA_XML_BURUK.sub("", str(isi))[:32000])
+            isi = xml_esc(POLA_XML_BURUK.sub("", db.TANDA.sub("", str(isi)))[:32000])
         if v.get("f"):
             return f'<c r="{ref}"{"" if angka_ else chr(32) + "t=" + chr(34) + "str" + chr(34)}{_gaya_attr(gaya)}><f>{xml_esc(v["f"])}</f><v>{isi}</v></c>'
         return (f'<c r="{ref}"{_gaya_attr(gaya)}><v>{isi}</v></c>' if angka_
@@ -2716,7 +2718,7 @@ def _sel_xlsx(ref, v, gaya=0):
             bulat = angka_.is_integer()
             gaya_n = 3 if gaya == 1 else (6 if gaya == 5 and bulat else 7 if gaya == 5 else 2 if bulat else 4)
             return f'<c r="{ref}" s="{gaya_n}"><v>{int(angka_) if bulat else repr(angka_)}</v></c>'
-    teks_ = POLA_XML_BURUK.sub("", str(v))[:32000]
+    teks_ = POLA_XML_BURUK.sub("", db.TANDA.sub("", str(v)))[:32000]
     return f'<c r="{ref}" t="inlineStr"{_gaya_attr(gaya)}><is><t xml:space="preserve">{xml_esc(teks_)}</t></is></c>'
 
 
@@ -3615,7 +3617,7 @@ def api_omzet_akumulasi():
     if grup_merk() == "RSD":
         per = {}
         for r in db.query(
-            "SELECT sales, DATE_FORMAT(tanggal, '%%Y-%%m') AS bulan, SUM(nilai) AS omzet FROM app_omzet_residential "
+            "SELECT sales, DATE_FORMAT(tanggal, '%%Y-%%m') AS bulan, SUM(nilai) AS omzet FROM v_omzet_residential "
             "WHERE brand IN %s AND tanggal BETWEEN %s AND %s" + (" AND sales = %s" if sales else "") + " GROUP BY sales, bulan ORDER BY bulan",
             [merk_in(), date(tahun, 1, 1), date(tahun, 12, 31)] + ([sales] if sales else []),
         ):
