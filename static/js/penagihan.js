@@ -407,8 +407,8 @@ function htmlSo(so) {
   return `
     <div class="fg-so ${bukaSo ? 'buka' : ''}" data-so="${esc(so.key)}">
       <div class="fg-so-head" data-toggle-so="${esc(so.key)}">
-        ${cek('so', so.key, `Pilih SO ${so.key}`)}
-        <div class="fg-judul">${SVG_PANAH}<div><b>${esc(so.key)}</b> <button type="button" class="btn-riwayat" data-riwayat="${esc(so.key)}">Riwayat</button><div class="small muted">${info.project_code ? `<a href="/project?kode=${encodeURIComponent(info.project_code)}">${esc(info.project_code)}</a>` : ''} ${teks(info.quo)}</div></div></div>
+        ${cek('so', so.key, `Pilih SO ${noDok(so.key)}`)}
+        <div class="fg-judul">${SVG_PANAH}<div><b>${esc(noDok(so.key))}</b> <button type="button" class="btn-riwayat" data-riwayat="${esc(so.key)}">Riwayat</button><div class="small muted">${info.project_code ? `<a href="/project?kode=${encodeURIComponent(info.project_code)}">${esc(info.project_code)}</a>` : ''} ${teks(info.quo)}</div></div></div>
         ${sel('wrap', `${teks(info.customer)}<div class="small muted">${[info.project_name, info.top].filter(Boolean).map(esc).join(' · ')}</div>`)}
         ${sel('', daftarPi(info.proforma))}
         ${sel('num', pctKontrak(info))}
@@ -594,7 +594,7 @@ function renderKonfirmasi(data) {
   $('m-tagih-isi').innerHTML = data.so.map(so => `
     <div class="tagih-so" data-so="${esc(so.so_no)}" data-item="${Number(so.subtotal)}" data-sisa="${Number(so.sisa)}">
       <div class="tagih-so-head">
-        <div class="tagih-so-judul"><b>${esc(so.so_no)}</b>${so.project_code ? `<span class="muted">${esc(so.project_code)}</span>` : ''}
+        <div class="tagih-so-judul"><b>${esc(noDok(so.so_no))}</b>${so.project_code ? `<span class="muted">${esc(so.project_code)}</span>` : ''}
           <span class="muted small">${esc(so.ext_doc_usul || '')}</span></div>
         <dl class="tagih-meta">
           <div><dt>Customer</dt><dd>${teks(so.customer)}</dd></div>
@@ -698,7 +698,7 @@ async function simpanKonfirmasi(buatPi) {
     gagal = hasil.gagal || [];
     if (gagal.length) {
       $('m-tagih-isi').querySelectorAll('.alert-tagih').forEach(x => x.remove());
-      $('m-tagih-isi').insertAdjacentHTML('afterbegin', `<div class="alert alert-tagih">${gagal.map(x => `${esc(x.so_no)}: ${esc(x.pesan)}`).join('<br>')}</div>`);
+      $('m-tagih-isi').insertAdjacentHTML('afterbegin', `<div class="alert alert-tagih">${gagal.map(x => `${esc(noDok(x.so_no))}: ${esc(x.pesan)}`).join('<br>')}</div>`);
       if (pi.length) toast(`Proforma dibuat: ${pi.join(', ')}`);
       muatBanding(true);
       renderTabel();
@@ -725,7 +725,7 @@ async function bukaRiwayat(so) {
   try {
     const d = await ambilJson(`/api/penagihan/riwayat/${encodeURIComponent(so)}`);
     const r = d.ringkas;
-    $('m-riwayat-sub').textContent = [r.so_no, r.customer, r.project_code, r.top].filter(Boolean).join(' · ');
+    $('m-riwayat-sub').textContent = [noDok(r.so_no), r.customer, r.project_code, r.top].filter(Boolean).join(' · ');
     const kpi = [
       ['Kontrak', r.kontrak], ['DP terbayar', r.dp], ['Cash in', r.cash_in],
       ['Item ditagih', r.nilai_item, `${r.jml_item} item`], ['Nominal ditagih', r.nominal], ['Sisa kontrak', r.sisa]
