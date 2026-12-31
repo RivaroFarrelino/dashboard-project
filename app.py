@@ -38,7 +38,7 @@ GRUP_BRAND = {
     "AST": {"nama": "Astral", "logo": "ASTRAL", "brand": ("AST", "ASTA", "CAR", "FOR")},
     "MAX": {"nama": "Alphamax", "logo": "MAX", "brand": ("MAX", "OBA", "AKS", "QARAH")},
     "RSD": {"nama": "Residential", "logo": "RSD", "brand": ("RSD", "JBV"),
-            "tanpa": ("komisi", "data-sales", "so-fg", "proforma-fg")},
+            "rinci": ("RSD", "RAE", "RAS", "ADE", "ADS"), "tanpa": ("komisi", "data-sales", "so-fg", "proforma-fg")},
 }
 RESIDENTIAL = GRUP_BRAND["RSD"]["brand"]
 BRAND_AWAL = "AST"
@@ -143,6 +143,48 @@ def merk_in():
     return pilih
 
 
+def _rinci_bersih(minta, brand):
+    pilihan = GRUP_BRAND[grup_merk()].get("rinci", ())
+    if not pilihan or not isinstance(minta, dict):
+        return {}
+    hasil = {}
+    for b in brand:
+        isi = minta.get(b)
+        pilih = tuple(x for x in pilihan if isinstance(isi, list) and x in isi)
+        if pilih and len(pilih) < len(pilihan):
+            hasil[b] = pilih
+    return hasil
+
+
+def rinci_in():
+    if "rinci_in" not in g:
+        g.rinci_in = _rinci_bersih(session.get("brand_rinci"), merk_in())
+    return g.rinci_in
+
+
+def kunci_merk():
+    return merk_in() + tuple(f"{b}.{x}" for b, isi in rinci_in().items() for x in isi)
+
+
+def _saring(alias, kolom=None):
+    rinci = rinci_in()
+    if not rinci:
+        return ""
+    kolom = kolom or f"{alias}.brand_bc"
+    bagian = []
+    for b in merk_in():
+        syarat = f"{alias}.brand = '{b}'"
+        if b in rinci:
+            syarat = f"({syarat} AND {kolom} IN (" + ", ".join(f"'{x}'" for x in rinci[b]) + "))"
+        bagian.append(syarat)
+    return " AND (" + " OR ".join(bagian) + ") "
+
+
+def _saring_so(kolom):
+    syarat = _saring("rb")
+    return f" AND {kolom} IN (SELECT rb.no FROM bc_sales_header rb WHERE rb.brand IS NOT NULL{syarat}) " if syarat else ""
+
+
 def merk():
     b = g.get("brand")
     if b:
@@ -176,13 +218,19 @@ def brand_so(so_no):
     return r["brand"] if r and r["brand"] in BRANDS else merk()
 
 
+def _teks_merk():
+    rinci = rinci_in()
+    return ", ".join(" ".join([BRANDS[b]["kode"], "/".join(rinci.get(b, ()))]).strip() for b in merk_in())
+
+
 @app.context_processor
 def inject_globals():
     grup = grup_akses()
     gk = grup_merk()
     pilih = merk_in()
     return {"brand_kode": merk(), "grup_kode": gk, "grup_nama": grup[gk]["nama"], "tanpa_halaman": GRUP_BRAND[gk].get("tanpa", ()),
-            "brand_pilih": pilih, "brand_teks": ", ".join(BRANDS[b]["kode"] for b in pilih), "brand_semua": len(pilih) == len(GRUP_BRAND[gk]["brand"]), "daftar_grup": grup,
+            "brand_pilih": pilih, "brand_teks": _teks_merk(), "brand_semua": len(pilih) == len(GRUP_BRAND[gk]["brand"]) and not rinci_in(),
+            "brand_rinci": rinci_in(), "brand_kunci": "+".join(kunci_merk()) if GRUP_BRAND[gk].get("rinci") else merk(), "daftar_grup": grup,
             "semua_grup": GRUP_BRAND, "daftar_brand": BRANDS, "user": g.get("user"), "aset_v": ASET_VERSI,
             "notif_sales": _notif_sales()}
 
@@ -220,7 +268,10 @@ def api_brand():
     session["grup"] = gk
     session["brand_pilih"] = pilih
     session["brand"] = pilih[0]
-    return jsonify(grup=gk, brand=pilih)
+    g.grup = gk
+    rinci = {b: list(x) for b, x in _rinci_bersih(data.get("rinci"), pilih).items()}
+    session["brand_rinci"] = rinci
+    return jsonify(grup=gk, brand=pilih, rinci=rinci)
 
 
 @app.get("/")
@@ -263,7 +314,7 @@ def api_projects():
         "COUNT(*) AS jml_so, MAX(posting_date) AS so_terakhir, "
         "IF(%s = '', NULL, MAX(CASE WHEN no LIKE %s THEN no END)) AS so_cocok "
         "FROM bc_sales_header "
-        "WHERE brand IN %s AND project_code IS NOT NULL "
+        "WHERE brand IN %s AND project_code IS NOT NULL " + _saring("bc_sales_header") +
         "AND (project_code LIKE %s OR project_name LIKE %s OR sell_to_customer_name LIKE %s OR no LIKE %s) "
         "GROUP BY project_code ORDER BY so_terakhir DESC LIMIT 30",
         (q, like, merk_in(), like, like, like, like),
@@ -294,7 +345,6 @@ SQL_DAFTAR = (
     "LEFT JOIN (SELECT so_no, SUM(nilai_bersih) AS inv FROM app_psi_link "
     "WHERE psi_status IN ('AKTIF', 'POTONG_DP') AND so_no IS NOT NULL GROUP BY so_no) i ON i.so_no = h.no "
     "WHERE h.brand IN %s AND h.project_code IS NOT NULL "
-    "GROUP BY h.project_code "
 )
 HAVING_STATUS = {
     "status": {
@@ -320,21 +370,25 @@ HAVING_STATUS = {
 }
 
 
+OMZET_RSD = "v_omzet_residential o LEFT JOIN bc_sales_header rb ON rb.no = o.so_no "
+BRAND_OMZET = "COALESCE(rb.brand_bc, 'RSD')"
+
+
 @app.get("/api/projects/opsi")
 def api_projects_opsi():
     if request.args.get("untuk") == "omzet" and grup_merk() == "RSD":
-        sales = db.query("SELECT DISTINCT sales FROM v_omzet_residential WHERE brand IN %s AND sales IS NOT NULL ORDER BY sales",
+        sales = db.query("SELECT DISTINCT o.sales FROM " + OMZET_RSD + "WHERE o.brand IN %s AND o.sales IS NOT NULL " + _saring("o", BRAND_OMZET) + "ORDER BY o.sales",
                          (merk_in(),))
     else:
         sales = db.query(
             "SELECT DISTINCT sales_dim5 AS sales FROM bc_sales_header "
-            "WHERE brand IN %s AND sales_dim5 IS NOT NULL AND sales_dim5 <> '' ORDER BY sales_dim5",
+            "WHERE brand IN %s AND sales_dim5 IS NOT NULL AND sales_dim5 <> '' " + _saring("bc_sales_header") + "ORDER BY sales_dim5",
             (merk_in(),),
         )
     tgl = TGL_SO.replace("h.", "")
     tahun = db.query(
         "SELECT DISTINCT YEAR(" + tgl + ") AS tahun FROM bc_sales_header "
-        "WHERE brand IN %s AND project_code IS NOT NULL AND " + tgl + " IS NOT NULL ORDER BY tahun DESC",
+        "WHERE brand IN %s AND project_code IS NOT NULL AND " + tgl + " IS NOT NULL " + _saring("bc_sales_header") + "ORDER BY tahun DESC",
         (merk_in(),),
     )
     return jsonify(sales=[r["sales"] for r in sales], tahun=[r["tahun"] for r in tahun])
@@ -363,7 +417,7 @@ def _sql_daftar(a):
         else:
             having.append("SUM(YEAR(" + TGL_SO + ") = %s) > 0")
             params.append(int(tahun))
-    return SQL_DAFTAR + ("HAVING " + " AND ".join(having) + " " if having else ""), params
+    return SQL_DAFTAR + _saring("h") + "GROUP BY h.project_code " + ("HAVING " + " AND ".join(having) + " " if having else ""), params
 
 
 def _urut_daftar(a):
@@ -447,17 +501,19 @@ def _valas_residential(so_rows):
     if grup_merk() != "RSD" or not so_rows:
         return False
     asli = {r["no"]: r for r in db.query(
-        "SELECT h.no, h.mata_uang, d.kurs, h.contract_amount_asli AS kontrak, h.amount_including_vat_asli AS nilai_so "
-        "FROM bc_sales_header h LEFT JOIN app_kurs_dok d ON d.no = h.no WHERE h.mata_uang IS NOT NULL AND h.no IN %s",
+        "SELECT h.no, h.brand_bc, h.mata_uang, d.kurs, h.contract_amount_asli AS kontrak, h.amount_including_vat_asli AS nilai_so "
+        "FROM bc_sales_header h LEFT JOIN app_kurs_dok d ON d.no = h.no WHERE h.no IN %s",
         (tuple(r["so_no"] for r in so_rows),),
     )}
     for r in so_rows:
         if r["brand"] == "JBV":
             r["company"] = "JBV"
-        a = asli.get(r["so_no"])
-        if a:
+        a = asli.get(r["so_no"]) or {}
+        if a.get("brand_bc"):
+            r["company"] = f'{r["company"]} · {a["brand_bc"]}'
+        if a.get("mata_uang"):
             r.update(currency_code=a["mata_uang"], kurs=a["kurs"], kontrak_valas=a["kontrak"], nilai_so_valas=a["nilai_so"])
-    return bool(asli)
+    return any(a["mata_uang"] for a in asli.values())
 
 
 def _ke_rupiah(r, kurs):
@@ -485,7 +541,7 @@ def _ke_rupiah(r, kurs):
 @app.get("/api/project/<kode>")
 def api_project(kode):
     so_rows = db.query(
-        "SELECT * FROM v_project_so WHERE project_code = %s AND brand IN %s ORDER BY tanggal_so DESC, so_no DESC",
+        "SELECT * FROM v_project_so WHERE project_code = %s AND brand IN %s " + _saring_so("so_no") + "ORDER BY tanggal_so DESC, so_no DESC",
         (kode, merk_in()),
     )
     if not so_rows:
@@ -511,7 +567,7 @@ def api_project(kode):
         "SELECT o.so_no, ROW_NUMBER() OVER (PARTITION BY o.so_no ORDER BY o.omzet_ke, o.tanggal, o.urut) AS omzet_ke, o.tanggal, "
         "DATE_FORMAT(o.tanggal, '%%Y-%%m') AS bulan, o.nilai FROM v_omzet_residential o "
         "JOIN bc_sales_header h ON h.no = o.so_no WHERE h.brand IN %s AND h.project_code = %s "
-        "ORDER BY o.so_no, omzet_ke" if grup_merk() == "RSD" else
+        + _saring("h") + "ORDER BY o.so_no, omzet_ke" if grup_merk() == "RSD" else
         "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai FROM v_omzet o "
         "JOIN bc_sales_header h ON h.no = o.so_no WHERE h.brand IN %s AND h.project_code = %s "
         "ORDER BY o.so_no, o.omzet_ke",
@@ -527,7 +583,7 @@ def api_project(kode):
         "SELECT SUM(c.qty_fg) AS qty_fg, SUM(IF(COALESCE(c.qty_item, 0) > 0 AND COALESCE(c.qty_ship, 0) >= c.qty_item, COALESCE(c.qty_fg, 0), COALESCE(c.qty_fg_finish, 0))) AS qty_fg_finish, "
         "SUM(c.qty_item) AS qty_item, SUM(c.qty_ship) AS qty_ship "
         "FROM app_calc_so c JOIN bc_sales_header h ON h.no = c.so_no "
-        "WHERE h.brand IN %s AND h.project_code = %s",
+        "WHERE h.brand IN %s AND h.project_code = %s" + _saring("h"),
         (merk_in(), kode),
     ) or {}
 
@@ -675,8 +731,8 @@ def _tampil_omzet(brand, bln, buka):
 def _omzet_residential(dari, sampai, sales):
     rows = db.query(
         "SELECT o.so_no, o.no_so, o.omzet_ke, o.customer, o.project_code, o.project_name, o.kota, o.co_no, o.quo_no, o.penjual, "
-        "o.sales, o.arsitek, o.kontraktor, o.tanggal, o.nilai, o.fg_allure, o.fg_aluplus, o.brand "
-        "FROM v_omzet_residential o WHERE o.brand IN %s AND o.tanggal BETWEEN %s AND %s"
+        "o.sales, o.arsitek, o.kontraktor, o.tanggal, o.nilai, o.fg_allure, o.fg_aluplus, o.brand, " + BRAND_OMZET + " AS brand_bc "
+        "FROM " + OMZET_RSD + "WHERE o.brand IN %s AND o.tanggal BETWEEN %s AND %s" + _saring("o", BRAND_OMZET)
         + (" AND o.sales = %s" if sales else "") + " ORDER BY o.tanggal DESC, o.no_so DESC, o.urut DESC",
         [merk_in(), dari, sampai] + ([sales] if sales else []),
     )
@@ -700,8 +756,8 @@ def api_omzet_bulan():
     sales = _sales_arg(request.args)
     if grup_merk() == "RSD":
         return jsonify(db.query(
-            "SELECT DATE_FORMAT(tanggal, '%%Y-%%m') AS bulan, SUM(nilai) AS omzet, COUNT(*) AS jml FROM v_omzet_residential "
-            "WHERE brand IN %s" + (" AND sales = %s" if sales else "") + " GROUP BY bulan ORDER BY bulan",
+            "SELECT DATE_FORMAT(o.tanggal, '%%Y-%%m') AS bulan, SUM(o.nilai) AS omzet, COUNT(*) AS jml FROM " + OMZET_RSD +
+            "WHERE o.brand IN %s" + _saring("o", BRAND_OMZET) + (" AND o.sales = %s" if sales else "") + " GROUP BY bulan ORDER BY bulan",
             [merk_in()] + ([sales] if sales else [])))
     rows = db.query(
         "SELECT h.brand, o.bulan, SUM(o.nilai) AS omzet, COUNT(*) AS jml "
@@ -870,7 +926,7 @@ _CACHE_CARI = {}
 
 
 def _so_cari(q):
-    kunci = (merk_in(), q.lower())
+    kunci = (kunci_merk(), q.lower())
     simpan = _CACHE_CARI.get(kunci)
     if simpan and time.monotonic() - simpan[0] < 60:
         return simpan[1]
@@ -890,7 +946,7 @@ def _so_cari(q):
         "JOIN bc_sales_header h ON h.no = l.document_no "
         "LEFT JOIN bc_item i ON i.no = l.item_no "
         "LEFT JOIN app_calc_item_output o ON o.item_no = l.item_no "
-        "WHERE " + FG_COND + " AND (" + kond + ") LIMIT %s",
+        "WHERE " + FG_COND + _saring("h") + " AND (" + kond + ") LIMIT %s",
         [merk_in()] + [like] * n + [MAKS_SO_CARI + 1],
     )
     hasil = None if len(rows) > MAKS_SO_CARI else [r["so"] for r in rows]
@@ -926,7 +982,7 @@ def _filter_penagihan(args):
     q = args.get("q", "").strip()[:100]
     so_cari = _so_cari(q) if q else None
     frm = FROM_PENAGIHAN
-    where = "WHERE " + FG_COND + " "
+    where = "WHERE " + FG_COND + " " + _saring("h")
     params = [merk_in(), merk_in()]
     if so_cari is not None:
         if not so_cari:
@@ -1789,6 +1845,8 @@ def _sql_cek(kategori, satu_project=False):
     cust = "NULLIF(TRIM(h.sell_to_customer_name), '')"
     sidik = ("MD5(COALESCE(x.nilai, ''))" if kategori == "sales" else
              "IF(x.n_isi > 1, MD5(CONCAT_WS('|', x.nilai, x.so_kosong)), MD5(COALESCE(x.so_kosong, '')))")
+    saring = _saring("h")
+    milik = "1 = 1" + saring
     dalam = (
         "SELECT h.project_code, MAX(h.project_name) AS project_name, COUNT(*) AS n_so, "
         "MAX(COALESCE(h.order_date, h.posting_date)) AS tgl_akhir, "
@@ -1797,6 +1855,7 @@ def _sql_cek(kategori, satu_project=False):
         f"COUNT(DISTINCT {v}) AS n_isi, SUM({v} IS NULL) AS n_kosong, "
         f"GROUP_CONCAT(DISTINCT {v} ORDER BY {v} SEPARATOR '\n') AS nilai, "
         f"GROUP_CONCAT(IF({v} IS NULL, h.no, NULL) ORDER BY h.no SEPARATOR ',') AS so_kosong "
+        + (f", SUM({milik}) AS n_rinci, SUM({v} IS NULL AND {milik}) AS n_rinci_kosong " if saring else "") +
         "FROM bc_sales_header h "
         "WHERE h.brand IN %s AND h.missing_in_bc_since IS NULL AND TRIM(COALESCE(h.project_code, '')) <> '' "
         + ("AND h.project_code = %s " if satu_project else "")
@@ -1806,6 +1865,7 @@ def _sql_cek(kategori, satu_project=False):
         f"SELECT x.*, {sidik} AS sidik FROM ({dalam}) x "
         f"LEFT JOIN app_cek_data c ON c.brand IN %s AND c.kategori = %s AND c.project_code = x.project_code AND c.sidik = {sidik} "
         f"WHERE c.id IS NULL AND ({kondisi}) "
+        + ("AND (x.n_rinci_kosong > 0 OR (x.n_isi > 1 AND x.n_rinci > 0)) " if saring else "")
     )
 
 
@@ -1835,8 +1895,8 @@ SQL_OTS = (
     "LEFT JOIN bc_sales_header s ON s.no = h.nomor_so "
     "WHERE h.brand IN %s AND h.missing_in_bc_since IS NULL AND pl.tahap = 1 AND h.posting_date >= %s "
     "AND h.no NOT IN %s"
-    ") b WHERE b.nilai - b.cash > 0"
 )
+SQL_OTS_TUTUP = ") b WHERE b.nilai - b.cash > 0"
 OTS_TTL = 60
 OTS_AGING = (("belum", "Not due"), ("1_7", "1–7 hari"), ("8_30", "8–30 hari"),
              ("31_60", "31–60 hari"), ("60", "> 60 hari"))
@@ -1850,12 +1910,12 @@ _cache_ots = {}
 
 
 def _data_ots():
-    kunci = tuple(merk_in())
+    kunci = kunci_merk()
     ada_ = _cache_ots.get(kunci)
     if ada_ and time.monotonic() - ada_[0] < OTS_TTL:
         return ada_[1]
     mulai = time.monotonic()
-    rows = db.query(SQL_OTS, (merk_in(), OTS_MULAI, OTS_KECUALI))
+    rows = db.query(SQL_OTS + _saring("h", "COALESCE(s.brand_bc, h.brand_bc)") + SQL_OTS_TUTUP, (merk_in(), OTS_MULAI, OTS_KECUALI))
     for r in rows:
         r["nilai"], r["cash"], r["ots"] = float(r["nilai"] or 0), float(r["cash"] or 0), float(r["ots"] or 0)
     hari_ini = date.today()
@@ -2111,6 +2171,7 @@ def _sql_riwayat_cek(a):
         "FROM app_cek_data_log l LEFT JOIN (SELECT project_code, MAX(project_name) AS project_name "
         "FROM bc_sales_header WHERE brand IN %s AND project_code IS NOT NULL GROUP BY project_code) p "
         "ON p.project_code = l.project_code WHERE l.brand IN %s "
+        + (f"AND l.project_code IN (SELECT rb.project_code FROM bc_sales_header rb WHERE rb.project_code IS NOT NULL {_saring('rb')}) " if rinci_in() else "")
     )
     params = [merk_in(), merk_in()]
     kat = a.get("kategori", "")
@@ -2418,7 +2479,7 @@ def api_perubahan_kalender():
     akhir = awal + timedelta(days=41)
     rows = db.query(
         "SELECT tanggal, COUNT(*) AS n FROM app_perubahan WHERE brand IN %s AND tanggal BETWEEN %s AND %s "
-        "AND field NOT LIKE 'komisi%%' AND field NOT IN ('status', 'so_baru') GROUP BY tanggal",
+        "AND field NOT LIKE 'komisi%%' AND field NOT IN ('status', 'so_baru') " + _saring_so("so_no") + "GROUP BY tanggal",
         (merk_in(), awal, akhir),
     )
     hitung = {r["tanggal"].isoformat(): int(r["n"]) for r in rows}
@@ -2441,7 +2502,7 @@ def _sql_perubahan(where):
 def api_perubahan():
     a = request.args
     tgl = _tanggal_arg(a.get("tanggal", "")) or date.today()
-    where, params = "WHERE p.brand IN %s AND p.tanggal = %s AND p.field NOT LIKE 'komisi%%' AND p.field NOT IN ('status', 'so_baru') ", [merk_in(), tgl]
+    where, params = "WHERE p.brand IN %s AND p.tanggal = %s AND p.field NOT LIKE 'komisi%%' AND p.field NOT IN ('status', 'so_baru') " + _saring_so("p.so_no"), [merk_in(), tgl]
     jumlah = {r["field"]: int(r["n"]) for r in db.query(
         "SELECT field, COUNT(*) AS n FROM app_perubahan p " + where + "GROUP BY field", params)}
     field = a.get("field", "").strip()[:30]
@@ -3617,8 +3678,9 @@ def api_omzet_akumulasi():
     if grup_merk() == "RSD":
         per = {}
         for r in db.query(
-            "SELECT sales, DATE_FORMAT(tanggal, '%%Y-%%m') AS bulan, SUM(nilai) AS omzet FROM v_omzet_residential "
-            "WHERE brand IN %s AND tanggal BETWEEN %s AND %s" + (" AND sales = %s" if sales else "") + " GROUP BY sales, bulan ORDER BY bulan",
+            "SELECT o.sales, DATE_FORMAT(o.tanggal, '%%Y-%%m') AS bulan, SUM(o.nilai) AS omzet FROM " + OMZET_RSD +
+            "WHERE o.brand IN %s AND o.tanggal BETWEEN %s AND %s" + _saring("o", BRAND_OMZET)
+            + (" AND o.sales = %s" if sales else "") + " GROUP BY o.sales, bulan ORDER BY bulan",
             [merk_in(), date(tahun, 1, 1), date(tahun, 12, 31)] + ([sales] if sales else []),
         ):
             per.setdefault(r["sales"], []).append({"bulan": r["bulan"], "omzet": r["omzet"], "achieve": False})
