@@ -82,7 +82,7 @@ function render({ rows, total, halaman, ukuran }) {
       soSebelum = r.so_no;
       return `
       <tr class="${baru ? 'ubah-awal' : 'ubah-lanjut'}">
-        <td>${baru ? `<b>${esc(r.so_no)}</b>` : ''}</td>
+        <td>${baru ? `<b>${esc(noDok(r.so_no))}</b>` : ''}</td>
         <td>${baru ? teks(r.project_code) : ''}</td>
         <td class="wrap">${baru ? teks(r.project_name) : ''}</td>
         <td class="wrap">${baru ? teks(r.customer) : ''}</td>
