@@ -3,7 +3,7 @@
 <header class="page-head km-head">
   <div>
     <h1>Omzet</h1>
-    <p class="muted">{% if grup_kode == 'MAX' %}Omzet diakui sesuai Order Date SO.{% else %}Omzet diakui saat pembayaran mencapai 30% kontrak. Perubahan kontrak masuk ke bulan yang belum di-closing.{% endif %}</p>
+    <p class="muted">{% if grup_kode == 'MAX' %}Omzet diakui sesuai Order Date SO.{% elif grup_kode == 'RSD' %}Omzet tanpa PPN sesuai tanggal uang masuk.{% else %}Omzet diakui saat pembayaran mencapai 30% kontrak. Perubahan kontrak masuk ke bulan yang belum di-closing.{% endif %}</p>
   </div>
   <div class="km-kanan">
     <div class="km-closing" id="om-closing" hidden>
@@ -51,7 +51,7 @@
     <div class="toolbar">
       <div class="search search-sm">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="cari-omzet" type="search" placeholder="Cari SO, customer, project, sales">
+        <input id="cari-omzet" type="search" placeholder="{% if grup_kode == 'RSD' %}Cari CO, customer, project, sales{% else %}Cari SO, customer, project, sales{% endif %}">
       </div>
       <button class="btn-sm" id="unduh-xlsx">
         <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Unduh Excel
@@ -63,7 +63,7 @@
   </div>
 </div>
 
-<div class="card">
+<div class="card"{% if grup_kode == 'RSD' %} hidden{% endif %}>
   <div class="card-head">
     <h3 id="judul-ubah">Perubahan nilai kontrak</h3>
   </div>
