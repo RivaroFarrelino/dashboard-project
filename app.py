@@ -29,13 +29,19 @@ BRANDS = {
     "OBA": {"nama": "Omnia Barak Amarisa"},
     "AKS": {"nama": "Alpha Kencana Sejahtera"},
     "QARAH": {"nama": "Qarah Elsali Karitu"},
+    "RSD": {"nama": "Residential"},
+    "RAE": {"nama": "Residential RAE"},
+    "RAS": {"nama": "Residential RAS"},
 }
 for _k, _v in BRANDS.items():
     _v.setdefault("kode", _k)
 GRUP_BRAND = {
     "AST": {"nama": "Astral", "logo": "ASTRAL", "brand": ("AST", "ASTA", "CAR", "FOR")},
     "MAX": {"nama": "Alphamax", "logo": "MAX", "brand": ("MAX", "OBA", "AKS", "QARAH")},
+    "RSD": {"nama": "Residential", "logo": "RSD", "brand": ("RSD", "RAE", "RAS"),
+            "tanpa": ("komisi", "data-sales", "so-fg", "proforma-fg")},
 }
+RESIDENTIAL = GRUP_BRAND["RSD"]["brand"]
 BRAND_AWAL = "AST"
 PESAN_GAGAL = "Data belum bisa dimuat. Coba lagi beberapa saat lagi."
 ASET_VERSI = str(int(max(
@@ -105,6 +111,8 @@ def grup_akses():
 
 
 def _brand_awal(isi):
+    if isi[0] in RESIDENTIAL:
+        return tuple(isi)
     return (BRAND_AWAL,) if BRAND_AWAL in isi else isi[:1]
 
 
@@ -148,6 +156,16 @@ def merk_cfg():
     return BRANDS[merk()]
 
 
+@app.before_request
+def _halaman_grup():
+    if request.method != "GET" or g.get("user") is None:
+        return None
+    jalur = request.path.strip("/").split("/")[0]
+    if jalur and jalur in GRUP_BRAND[grup_merk()].get("tanpa", ()):
+        return redirect("/project")
+    return None
+
+
 def so_boleh(so_no):
     boleh = akses_brand()
     return len(boleh) == len(BRANDS) or bool(db.query_one(
@@ -164,7 +182,7 @@ def inject_globals():
     grup = grup_akses()
     gk = grup_merk()
     pilih = merk_in()
-    return {"brand_kode": merk(), "grup_kode": gk, "grup_nama": grup[gk]["nama"],
+    return {"brand_kode": merk(), "grup_kode": gk, "grup_nama": grup[gk]["nama"], "tanpa_halaman": GRUP_BRAND[gk].get("tanpa", ()),
             "brand_pilih": pilih, "brand_teks": ", ".join(BRANDS[b]["kode"] for b in pilih), "brand_semua": len(pilih) == len(GRUP_BRAND[gk]["brand"]), "daftar_grup": grup,
             "semua_grup": GRUP_BRAND, "daftar_brand": BRANDS, "user": g.get("user"), "aset_v": ASET_VERSI,
             "notif_sales": _notif_sales()}
@@ -305,11 +323,15 @@ HAVING_STATUS = {
 
 @app.get("/api/projects/opsi")
 def api_projects_opsi():
-    sales = db.query(
-        "SELECT DISTINCT sales_dim5 AS sales FROM bc_sales_header "
-        "WHERE brand IN %s AND sales_dim5 IS NOT NULL AND sales_dim5 <> '' ORDER BY sales_dim5",
-        (merk_in(),),
-    )
+    if request.args.get("untuk") == "omzet" and grup_merk() == "RSD":
+        sales = db.query("SELECT DISTINCT sales FROM app_omzet_residential WHERE brand IN %s AND sales IS NOT NULL ORDER BY sales",
+                         (merk_in(),))
+    else:
+        sales = db.query(
+            "SELECT DISTINCT sales_dim5 AS sales FROM bc_sales_header "
+            "WHERE brand IN %s AND sales_dim5 IS NOT NULL AND sales_dim5 <> '' ORDER BY sales_dim5",
+            (merk_in(),),
+        )
     tgl = TGL_SO.replace("h.", "")
     tahun = db.query(
         "SELECT DISTINCT YEAR(" + tgl + ") AS tahun FROM bc_sales_header "
@@ -422,6 +444,21 @@ def _kurs_so(so_list):
     return {r["so_no"]: float(r["kurs"]) for r in rows}
 
 
+def _valas_residential(so_rows):
+    if grup_merk() != "RSD" or not so_rows:
+        return False
+    asli = {r["no"]: r for r in db.query(
+        "SELECT h.no, h.mata_uang, d.kurs, h.contract_amount_asli AS kontrak, h.amount_including_vat_asli AS nilai_so "
+        "FROM bc_sales_header h LEFT JOIN app_kurs_dok d ON d.no = h.no WHERE h.mata_uang IS NOT NULL AND h.no IN %s",
+        (tuple(r["so_no"] for r in so_rows),),
+    )}
+    for r in so_rows:
+        a = asli.get(r["so_no"])
+        if a:
+            r.update(currency_code=a["mata_uang"], kurs=a["kurs"], kontrak_valas=a["kontrak"], nilai_so_valas=a["nilai_so"])
+    return bool(asli)
+
+
 def _ke_rupiah(r, kurs):
     def kali(v):
         return round(float(v or 0) * kurs, 2) if kurs else None
@@ -470,6 +507,10 @@ def api_project(kode):
             k["pct_tim"], k["nilai_tim"] = r["pct"], r["nilai"]
     omzet = {}
     for r in db.query(
+        "SELECT o.so_no, ROW_NUMBER() OVER (PARTITION BY o.so_no ORDER BY o.tanggal, o.id) AS omzet_ke, o.tanggal, "
+        "DATE_FORMAT(o.tanggal, '%%Y-%%m') AS bulan, o.nilai FROM app_omzet_residential o "
+        "JOIN bc_sales_header h ON h.no = o.so_no WHERE h.brand IN %s AND h.project_code = %s "
+        "ORDER BY o.so_no, omzet_ke" if grup_merk() == "RSD" else
         "SELECT o.so_no, o.omzet_ke, o.tanggal, o.bulan, o.nilai FROM v_omzet o "
         "JOIN bc_sales_header h ON h.no = o.so_no WHERE h.brand IN %s AND h.project_code = %s "
         "ORDER BY o.so_no, o.omzet_ke",
@@ -528,7 +569,7 @@ def api_project(kode):
         "pct_fg_finish": pct(qty.get("qty_fg_finish"), qty.get("qty_fg")),
         "pct_ship": pct(qty.get("qty_ship"), qty.get("qty_item")),
     }
-    header["ada_valas"] = bool(valas)
+    header["ada_valas"] = _valas_residential(so_rows) or bool(valas)
     return jsonify(header=header, so=so_rows)
 
 
@@ -571,6 +612,15 @@ def api_so_dokumen(so_no):
     for p in proforma:
         kurs = float(p["kurs"] or 0)
         p["nilai"] = float(p["amount_ori"] or 0) * kurs if kurs > 0 else None
+    if proforma and brand_so(so_no) in RESIDENTIAL:
+        asli = {r["no"]: r for r in db.query(
+            "SELECT h.no, h.mata_uang, d.kurs, COALESCE(SUM(l.line_amount_asli), 0) AS amount_ori FROM bc_proforma_header h "
+            "LEFT JOIN app_kurs_dok d ON d.no = h.no LEFT JOIN bc_proforma_line l ON l.document_no = h.no "
+            "WHERE h.nomor_so = %s AND h.mata_uang IS NOT NULL GROUP BY h.no, h.mata_uang, d.kurs", (so_no,))}
+        for p in proforma:
+            a = asli.get(p["no"])
+            if a:
+                p.update(currency_code=a["mata_uang"], kurs=a["kurs"], amount_ori=a["amount_ori"])
 
     invoice = db.query(
         "SELECT l.psi_no, l.posting_date, l.psi_status, l.status_reason, l.link_method, l.nilai_psi, l.nilai_bersih, "
@@ -621,9 +671,36 @@ def _tampil_omzet(brand, bln, buka):
     return not b or str(bln)[:7] <= b
 
 
+def _omzet_residential(dari, sampai, sales):
+    rows = db.query(
+        "SELECT o.id, o.co_no, o.customer, o.project_code, o.alamat, o.kota, o.quo_no, o.penjual, o.sumber, o.tahap, o.so_no AS so_bc, "
+        "o.sales, o.arsitek, o.kontraktor, o.tanggal, o.nilai, o.fg_allure, o.fg_aluplus, o.brand "
+        "FROM app_omzet_residential o WHERE o.brand IN %s AND o.tanggal BETWEEN %s AND %s"
+        + (" AND o.sales = %s" if sales else "") + " ORDER BY o.tanggal DESC, o.id DESC",
+        [merk_in(), dari, sampai] + ([sales] if sales else []),
+    )
+    per_sales = {}
+    for r in rows:
+        r["so_no"] = r["co_no"] or r["quo_no"] or ""
+        r["project_name"] = r["alamat"]
+        r["status"] = "BARU"
+        r["omzet"] = [{"ke": 1, "tanggal": r["tanggal"], "bulan": r["tanggal"].strftime("%Y-%m"), "nilai": r["nilai"], "masuk": True}]
+        x = per_sales.setdefault(r["sales"], {"sales": r["sales"], "omzet": 0.0, "jml": 0, "grup": None, "aturan": None,
+                                              "batas_omzet": None, "achieve": False})
+        x["omzet"] += float(r["nilai"] or 0)
+        x["jml"] += 1
+    return jsonify(dari=dari, sampai=sampai, satu_bulan=(dari.year, dari.month) == (sampai.year, sampai.month), rows=rows,
+                   sales=sorted(per_sales.values(), key=lambda x: -x["omzet"]), brand=[])
+
+
 @app.get("/api/omzet/bulan")
 def api_omzet_bulan():
     sales = _sales_arg(request.args)
+    if grup_merk() == "RSD":
+        return jsonify(db.query(
+            "SELECT DATE_FORMAT(tanggal, '%%Y-%%m') AS bulan, SUM(nilai) AS omzet, COUNT(*) AS jml FROM app_omzet_residential "
+            "WHERE brand IN %s" + (" AND sales = %s" if sales else "") + " GROUP BY bulan ORDER BY bulan",
+            [merk_in()] + ([sales] if sales else [])))
     rows = db.query(
         "SELECT h.brand, o.bulan, SUM(o.nilai) AS omzet, COUNT(*) AS jml "
         "FROM v_omzet o JOIN bc_sales_header h ON h.no = o.so_no LEFT JOIN app_so_sales_omzet m ON m.so_no = o.so_no "
@@ -657,6 +734,8 @@ def api_omzet():
     if (sampai - dari).days > 366 * 3:
         return jsonify(pesan="Periode maksimal 3 tahun."), 400
     sales = _sales_arg(a)
+    if grup_merk() == "RSD":
+        return _omzet_residential(dari, sampai, sales)
     filter_sales = " AND COALESCE(m.sales, h.sales_dim5) = %s" if sales else ""
     p_sales = [sales] if sales else []
     events = db.query(
@@ -1749,7 +1828,7 @@ SQL_OTS = (
     "pl.nilai, COALESCE(h.proforma_amount_paid_bc, 0) AS cash "
     "FROM bc_proforma_header h "
     "JOIN (SELECT document_no, SUM(line_amount) AS nilai, "
-    "MAX(item_no REGEXP '^SALES-.+-(PL|THP)$') AS tahap FROM bc_proforma_line GROUP BY document_no) pl "
+    "MAX(item_no REGEXP '^SALES-(.+-(PL|THP)|RSD-T[123])$') AS tahap FROM bc_proforma_line GROUP BY document_no) pl "
     "ON pl.document_no = h.no "
     "LEFT JOIN bc_sales_header s ON s.no = h.nomor_so "
     "WHERE h.brand IN %s AND h.missing_in_bc_since IS NULL AND pl.tahap = 1 AND h.posting_date >= %s "
@@ -3533,6 +3612,18 @@ def api_omzet_akumulasi():
     if not 2000 <= tahun <= 2100:
         return jsonify(pesan="Tahun tidak valid."), 400
     sales = _sales_arg(request.args)
+    if grup_merk() == "RSD":
+        per = {}
+        for r in db.query(
+            "SELECT sales, DATE_FORMAT(tanggal, '%%Y-%%m') AS bulan, SUM(nilai) AS omzet FROM app_omzet_residential "
+            "WHERE brand IN %s AND tanggal BETWEEN %s AND %s" + (" AND sales = %s" if sales else "") + " GROUP BY sales, bulan ORDER BY bulan",
+            [merk_in(), date(tahun, 1, 1), date(tahun, 12, 31)] + ([sales] if sales else []),
+        ):
+            per.setdefault(r["sales"], []).append({"bulan": r["bulan"], "omzet": r["omzet"], "achieve": False})
+        rows = [{"sales": s, "grup": None, "batas_omzet": None, "manager": False, "total": sum(x["omzet"] for x in b), "bulan": b}
+                for s, b in per.items()]
+        rows.sort(key=lambda r: -r["total"])
+        return jsonify(tahun=tahun, rows=rows, tutup={}, aktif=False, bulan_ini=date.today().strftime("%Y-%m"))
     aturan = _AturanKomisi([f"{tahun}-{m:02d}" for m in range(1, 13)])
     tutup = {r["bulan"]: {"oleh": r["closed_by"], "pada": r["pada"]} for r in db.query(
         "SELECT bulan, closed_by, DATE_FORMAT(closed_at, '%%Y-%%m-%%d') AS pada FROM app_omzet_closing "
