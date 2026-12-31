@@ -91,7 +91,7 @@
       <div class="tagih-total"><span class="muted small">Total ditagih</span><output class="tagih-total-angka" id="m-tagih-total">–</output></div>
       <div class="modal-aksi">
         <button type="button" class="btn" id="m-tagih-tanpa" disabled>Tagih tanpa proforma</button>
-        <button type="button" class="btn-utama btn-utama-auto" id="m-tagih-simpan" disabled>Buat proforma</button>
+        <button type="button" class="btn-utama btn-utama-auto" id="m-tagih-simpan" disabled{% if grup_kode == 'RSD' %} hidden{% endif %}>Buat proforma</button>
       </div>
     </div>
   </div>
