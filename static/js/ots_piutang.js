@@ -106,7 +106,7 @@ function htmlDetail(k) {
     <thead><tr><th>Proforma</th><th>SO</th>${state.by !== 'customer' ? '' : '<th>Project</th>'}<th>Tipe</th><th>Posting</th><th>Due date</th>
       <th class="num">Outstanding</th><th>Telat</th></tr></thead>
     <tbody>${d.map(r => `<tr>
-      <td><b>${esc(r.no)}</b></td><td>${teks(r.so_no)}</td>${state.by !== 'customer' ? '' : `<td>${teks(r.project_code)}</td>`}
+      <td><b>${esc(r.no)}</b></td><td>${teks(noDok(r.so_no))}</td>${state.by !== 'customer' ? '' : `<td>${teks(r.project_code)}</td>`}
       <td>${teks(r.tipe)}</td><td>${tanggal(r.posting_date)}</td><td>${tanggal(r.due_date)}</td>
       <td class="num"><b>${angka(r.ots)}</b></td><td>${telat(r.telat)}</td>
     </tr>`).join('')}</tbody></table></div></div></td></tr>`;
@@ -129,7 +129,7 @@ function renderTabel() {
     </tr></thead>
     <tbody>${d.rows.map(r => `
       <tr class="ots-row${state.buka.has(r.kunci) ? ' buka' : ''}" data-kunci="${esc(r.kunci)}" tabindex="0">
-        <td class="wrap"><span class="so-no"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><b>${esc(r.nama)}</b></span>
+        <td class="wrap"><span class="so-no"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><b>${esc(state.by === 'so' ? noDok(r.nama) : r.nama)}</b></span>
           <div class="small muted">${[r.sub, r.n_lain ? `${fmtAngka.format(r.n_lain)} ${LAIN[d.by]}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
         <td class="num">${fmtAngka.format(r.n_pi)}</td>
         <td class="num"><div class="ots-nilai"><b>${angka(r.ots)}</b><span class="ots-mini"><span style="width:${r.ots / maks * 100}%"></span></span></div></td>
