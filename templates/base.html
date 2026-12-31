@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=aset_v) }}">
 </head>
-<body data-brand="{{ brand_kode }}" class="{% if user and user.peran == 'SALES' %}peran-sales{% endif %}">
+<body data-brand="{{ brand_kunci }}" class="{% if user and user.peran == 'SALES' %}peran-sales{% endif %}">
   <div class="layout">
     <aside class="sidebar">
       <div class="logo">
@@ -35,6 +35,13 @@
           <div class="merk-anak" data-grup="{{ gk }}">
             {% for b in gr.brand %}
             <label class="merk-cb"><input type="checkbox" value="{{ b }}"{% if gk == grup_kode and b in brand_pilih %} checked{% endif %}><span class="merk-kode" data-b="{{ b }}">{{ daftar_brand[b].kode }}</span><span>{{ daftar_brand[b].nama }}</span></label>
+            {% if gr.rinci %}
+            <div class="merk-rinci" data-brand="{{ b }}" role="group" aria-label="Brand {{ daftar_brand[b].kode }}">
+              {% for r in gr.rinci %}
+              <label><input type="checkbox" value="{{ r }}"{% if gk == grup_kode and r in brand_rinci.get(b, ()) %} checked{% endif %}><span>{{ r }}</span></label>
+              {% endfor %}
+            </div>
+            {% endif %}
             {% endfor %}
           </div>
           {% endif %}
