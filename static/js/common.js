@@ -57,6 +57,8 @@ const barPersen = v => {
 
 const CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
 
+const noDok = v => String(v ?? '').replace(/~[A-Z]+$/, '');
+
 function keLogin() {
   const tujuan = location.pathname + location.search;
   location.href = `/login?next=${encodeURIComponent(tujuan)}`;
