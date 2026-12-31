@@ -151,7 +151,10 @@ function kirimJson(url, body) {
   const menu = document.getElementById('merk-menu');
   const terap = document.getElementById('merk-terap');
   const awal = { grup: wadah.dataset.grup, pilih: (wadah.dataset.pilih || '').split(',').filter(Boolean).sort().join(',') };
-  const fokusan = () => [...menu.querySelectorAll('.merk-opsi, .merk-cb input, .merk-terap:not([hidden])')];
+  const fokusan = () => [...menu.querySelectorAll('.merk-opsi, .merk-cb input, .merk-rinci input, .merk-terap:not([hidden])')];
+  const bacaRinci = () => Object.fromEntries([...menu.querySelectorAll('.merk-rinci')]
+    .map(w => [w.dataset.brand, [...w.querySelectorAll('input:checked')].map(x => x.value)]).filter(([, isi]) => isi.length));
+  const rinciAwal = JSON.stringify(bacaRinci());
   const pilihan = () => {
     const cek = [...menu.querySelectorAll('.merk-cb input:checked')];
     const grup = cek.length ? cek[0].closest('.merk-anak').dataset.grup : null;
@@ -159,7 +162,7 @@ function kirimJson(url, body) {
   };
   const segarTerap = () => {
     const p = pilihan();
-    terap.hidden = !p.grup || (p.grup === awal.grup && [...p.brand].sort().join(',') === awal.pilih);
+    terap.hidden = !p.grup || (p.grup === awal.grup && [...p.brand].sort().join(',') === awal.pilih && JSON.stringify(bacaRinci()) === rinciAwal);
   };
   const buka = fokus => {
     menu.hidden = false;
@@ -172,11 +175,11 @@ function kirimJson(url, body) {
     btn.setAttribute('aria-expanded', 'false');
     if (kembali) btn.focus();
   };
-  const simpan = async (grup, brand) => {
+  const simpan = async (grup, brand, rinci = {}) => {
     tutup(false);
     wadah.classList.add('memuat');
     try {
-      await kirimJson('/api/brand', { grup, brand });
+      await kirimJson('/api/brand', { grup, brand, rinci });
       location.href = location.pathname;
     } catch (err) {
       wadah.classList.remove('memuat');
@@ -196,26 +199,30 @@ function kirimJson(url, body) {
   });
   document.addEventListener('click', e => { if (!wadah.contains(e.target)) tutup(false); });
   menu.addEventListener('change', e => {
-    const cb = e.target.closest('.merk-cb input');
+    const cb = e.target.closest('.merk-cb input, .merk-rinci input');
     if (!cb) return;
     const grup = cb.closest('.merk-anak').dataset.grup;
+    const rinci = cb.closest('.merk-rinci');
+    if (rinci && cb.checked) menu.querySelector(`.merk-anak[data-grup="${grup}"] .merk-cb input[value="${rinci.dataset.brand}"]`).checked = true;
+    if (!rinci && !cb.checked) menu.querySelectorAll(`.merk-rinci[data-brand="${cb.value}"] input`).forEach(x => { x.checked = false; });
     menu.querySelectorAll('.merk-anak').forEach(a => {
       if (a.dataset.grup !== grup) a.querySelectorAll('input').forEach(x => { x.checked = false; });
     });
     segarTerap();
+    cb.closest('label').scrollIntoView({ block: 'nearest' });
   });
   menu.addEventListener('click', e => {
     if (e.target.closest('.merk-terap')) {
       const p = pilihan();
-      if (p.grup) simpan(p.grup, p.brand);
+      if (p.grup) simpan(p.grup, p.brand, bacaRinci());
       return;
     }
     const o = e.target.closest('.merk-opsi');
     if (!o) return;
     const grup = o.dataset.grup;
     const anak = menu.querySelector(`.merk-anak[data-grup="${grup}"]`);
-    const semua = anak ? [...anak.querySelectorAll('input')].map(x => x.value) : [];
-    if (grup === awal.grup && (!anak || awal.pilih === [...semua].sort().join(','))) { tutup(true); return; }
+    const semua = anak ? [...anak.querySelectorAll('.merk-cb input')].map(x => x.value) : [];
+    if (grup === awal.grup && (!anak || (awal.pilih === [...semua].sort().join(',') && rinciAwal === '{}'))) { tutup(true); return; }
     simpan(grup, semua);
   });
 })();
