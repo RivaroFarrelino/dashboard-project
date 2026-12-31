@@ -581,7 +581,8 @@ function renderSo(rows, h = {}) {
   const nValas = valas ? 3 : 0;
   const nOmzet = Math.max(1, ...rows.map(r => r.omzet.length));
   const omzetHead = Array.from({ length: nOmzet }, (_, i) => `<th class="num">${labelOmzet(i)}</th>`).join('');
-  const lihatKomisi = !document.body.classList.contains('peran-sales');
+  const residential = $('merk').dataset.grup === 'RSD';
+  const lihatKomisi = !residential && !document.body.classList.contains('peran-sales');
   const head = `
     <thead>
       <tr class="grp">
@@ -631,7 +632,7 @@ function renderSo(rows, h = {}) {
         <td>${barPersen(r.pct_fg_finish)}</td>
         <td>${barPersen(r.pct_ship)}</td>
         <td>${barPersen(r.pct_fg_tagih)}</td>
-        <td class="sep" title="${r.omzet.length ? '' : 'Belum mencapai DP sesuai TOP'}">${tanggal(r.omzet.length ? r.omzet[0].tanggal : null)}</td>
+        <td class="sep" title="${r.omzet.length || residential ? '' : 'Belum mencapai DP sesuai TOP'}">${tanggal(r.omzet.length ? r.omzet[0].tanggal : null)}</td>
         ${omzet}
         <td class="num">${angka(r.paid)}</td>
         ${lihatKomisi ? `<td class="sep num">${persenKomisi(k.pct_komisi)}</td>
