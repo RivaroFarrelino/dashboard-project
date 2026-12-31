@@ -178,9 +178,11 @@ function renderKpiDetail() {
   const total = ev.reduce((a, o) => a + Number(o.nilai), 0);
   $('k-omzet').innerHTML = ringkas(total);
   const diakui = ev.filter(o => Number(o.ke) === 1).reduce((a, o) => a + Number(o.nilai), 0);
-  const perBrand = b => state.rows.filter(r => r.brand === b).flatMap(r => r.omzet.filter(o => o.masuk)).reduce((a, o) => a + Number(o.nilai), 0);
-  $('k-omzet-sub').textContent = adaBrand()
-    ? state.brand.map(b => [b, perBrand(b)]).filter(x => x[1]).map(([b, v]) => `${b} ${fmtAngka.format(v)}`).join(' · ')
+  const kunciBrand = adaBrand() ? 'brand' : 'brand_bc';
+  const daftarBrand = adaBrand() ? state.brand : [...new Set(state.rows.map(r => r.brand_bc).filter(Boolean))].sort();
+  const perBrand = b => state.rows.filter(r => r[kunciBrand] === b).flatMap(r => r.omzet.filter(o => o.masuk)).reduce((a, o) => a + Number(o.nilai), 0);
+  $('k-omzet-sub').textContent = daftarBrand.length > 1
+    ? daftarBrand.map(b => [b, perBrand(b)]).filter(x => x[1]).map(([b, v]) => `${b} ${fmtAngka.format(v)}`).join(' · ')
     : `Diakui ${fmtAngka.format(diakui)} · Perubahan ${fmtAngka.format(total - diakui)}`;
   $('k-omzet').title = fmtAngka.format(total);
   const baru = ev.filter(o => Number(o.ke) === 1).length;
@@ -362,7 +364,7 @@ async function aksiClosing(buka) {
 
 function barisCocok(r, q) {
   if (!q) return true;
-  return [r.so_no, r.customer, r.project_code, r.project_name, r.brand, r.sales, r.arsitek, r.kontraktor, r.pmsm, r.co_no, r.quo_no, r.penjual]
+  return [r.so_no, r.customer, r.project_code, r.project_name, labelBrand(r), r.sales, r.arsitek, r.kontraktor, r.pmsm, r.co_no, r.quo_no, r.penjual]
     .some(v => String(v ?? '').toLowerCase().includes(q));
 }
 
@@ -378,6 +380,7 @@ function selOmzet(o) {
 const nilaiDiakui = r => r.omzet.filter(o => o.masuk && Number(o.ke) === 1).reduce((a, o) => a + Number(o.nilai), 0);
 
 const adaBrand = () => state.brand.length > 1;
+const labelBrand = r => [r.brand, r.brand_bc].filter(Boolean).join(' ');
 
 const selProject = r => (!r.project_code ? STRIP
   : `<a href="/project?kode=${encodeURIComponent(r.project_code)}">${esc(r.project_code)}</a>`);
@@ -386,7 +389,6 @@ const barisBaru = q => state.rows.filter(r => r.status !== 'PERUBAHAN' && barisC
 
 function renderTabelCo(rows) {
   const total = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
-  const brand = adaBrand();
   $('judul-tabel').textContent = `Omzet ${labelPeriode()} · ${rows.length} SO`;
   if (!rows.length) {
     $('tbl-omzet').innerHTML = `<tbody><tr><td class="loading">${state.rows.length ? 'Tidak ada yang cocok dengan pencarian.' : 'Tidak ada omzet di periode ini.'}</td></tr></tbody>`;
@@ -394,7 +396,7 @@ function renderTabelCo(rows) {
   }
   $('tbl-omzet').innerHTML = `
     <thead><tr>
-      <th class="beku">No SO</th><th class="beku">Customer</th><th class="beku beku-akhir">Kode Project</th><th>Project</th>${brand ? '<th>Brand</th>' : ''}<th>Tanggal</th>
+      <th class="beku">No SO</th><th class="beku">Customer</th><th class="beku beku-akhir">Kode Project</th><th>Project</th><th>Brand</th><th>Tanggal</th>
       <th class="num">Omzet</th><th class="num">FG Allure</th><th class="num">FG Aluplus</th><th>Sales</th><th>Arsitek</th><th>Kontraktor</th>
       <th>Kota</th><th>CO No</th><th>QUO No</th><th>Penjual</th>
     </tr></thead>
@@ -404,7 +406,7 @@ function renderTabelCo(rows) {
       <td class="beku beku-teks" title="${esc(r.customer || '')}">${teks(r.customer)}</td>
       <td class="beku beku-akhir">${r.ada_project ? selProject(r) : teks(r.project_code)}</td>
       <td class="beku-teks" title="${esc(r.project_name || '')}">${teks(r.project_name)}</td>
-      ${brand ? `<td>${teks(r.brand)}</td>` : ''}
+      <td>${teks(labelBrand(r))}</td>
       <td>${tanggal(r.tanggal)}</td>
       <td class="num"><b>${angka(r.nilai)}</b>${Number(r.omzet_ke) > 1 ? '<div class="small muted">Perubahan kontrak</div>' : ''}</td>
       <td class="num">${Number(r.fg_allure) ? angka(r.fg_allure) : STRIP}</td>
@@ -417,7 +419,7 @@ function renderTabelCo(rows) {
       <td>${teks(r.quo_no)}</td>
       <td>${teks(r.penjual)}</td>
     </tr>`).join('')}</tbody>
-    <tfoot><tr><td class="beku beku-akhir" colspan="3"><b>Total</b></td><td colspan="${brand ? 3 : 2}"></td><td class="num"><b>${angka(total('nilai'))}</b></td><td class="num"><b>${angka(total('fg_allure'))}</b></td><td class="num"><b>${angka(total('fg_aluplus'))}</b></td><td colspan="7"></td></tr></tfoot>`;
+    <tfoot><tr><td class="beku beku-akhir" colspan="3"><b>Total</b></td><td colspan="3"></td><td class="num"><b>${angka(total('nilai'))}</b></td><td class="num"><b>${angka(total('fg_allure'))}</b></td><td class="num"><b>${angka(total('fg_aluplus'))}</b></td><td colspan="7"></td></tr></tfoot>`;
   bekukanKolom($('tbl-omzet'));
 }
 
@@ -546,7 +548,7 @@ async function unduhExcel() {
     await kirim([{
       nama: `Omzet ${labelPeriode()}`,
       kolom: ['No SO', 'Customer', 'Kode Project', 'Project', 'Brand', 'Tanggal', 'Omzet', 'FG Allure', 'FG Aluplus', 'Keterangan', 'Sales', 'Arsitek', 'Kontraktor', 'Kota', 'CO No', 'QUO No', 'Penjual'],
-      baris: co.map(r => [noDok(r.so_no), r.customer ?? '', r.project_code ?? '', r.project_name ?? '', r.brand ?? '', String(r.tanggal).slice(0, 10),
+      baris: co.map(r => [noDok(r.so_no), r.customer ?? '', r.project_code ?? '', r.project_name ?? '', labelBrand(r), String(r.tanggal).slice(0, 10),
         Number(r.nilai), Number(r.fg_allure), Number(r.fg_aluplus), Number(r.omzet_ke) > 1 ? 'Perubahan kontrak' : 'Omzet baru', r.sales ?? '', r.arsitek ?? '', r.kontraktor ?? '', r.kota ?? '', r.co_no ?? '', r.quo_no ?? '', r.penjual ?? '']),
       total: co.length ? ['Total', '', '', '', '', '', jumlah('nilai'), jumlah('fg_allure'), jumlah('fg_aluplus'), '', '', '', '', '', '', '', ''] : null
     }]);
