@@ -50,7 +50,7 @@ function OmzetSales(el, awal, opsi = {}) {
     }
     const total = list.reduce((a, o) => a + Number(o.x.omzet), 0);
     const grup = list.filter(o => o.r.grup);
-    $r.innerHTML = `<span>Total <b>${angka(total)}</b></span><span>Achieve <b>${fmtAngka.format(grup.filter(o => o.x.achieve).length)}</b> dari ${fmtAngka.format(grup.length)}</span>`;
+    $r.innerHTML = `<span>Total <b>${angka(total)}</b></span>${opsi.polos ? '' : `<span>Achieve <b>${fmtAngka.format(grup.filter(o => o.x.achieve).length)}</b> dari ${fmtAngka.format(grup.length)}</span>`}`;
     const maks = Math.max(...list.map(o => Math.max(Number(o.x.omzet), Number(o.r.batas_omzet || 0))), 1);
     $l.innerHTML = list.map(({ r, x }) => {
       const om = Number(x.omzet);
@@ -62,7 +62,7 @@ function OmzetSales(el, awal, opsi = {}) {
       <div class="os-row${x.achieve ? ' ach' : ''}">
         <div class="os-top"><b title="${esc(r.sales || '')}">${teks(r.sales)}</b><span class="${om < 0 ? 'neg' : ''}">${angka(om)}</span></div>
         <div class="os-track"><span class="os-isi" style="width:${Math.max(0, om) / maks * 100}%"></span>${batas ? `<span class="os-batas" style="left:${batas / maks * 100}%"></span>` : ''}</div>
-        <div class="os-sub">${info}</div>
+        ${opsi.polos ? '' : `<div class="os-sub">${info}</div>`}
       </div>`;
     }).join('');
   }
