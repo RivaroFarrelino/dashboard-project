@@ -5,7 +5,7 @@ import pymysql
 from flask import g
 
 
-TANDA = re.compile(r"~(OBA|AKS|QRH)$")
+TANDA = re.compile(r"~(OBA|AKS|QRH|JBV)$")
 KOLOM_TANDA = ("item_no", "psi_no")
 
 
