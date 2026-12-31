@@ -60,7 +60,7 @@ function barisDetail(r) {
           <thead><tr><th>SO</th><th>Customer</th><th>Ext Doc No</th><th>Order Date</th><th>Status</th><th class="num">Kontrak</th>
             ${kolom.map(c => `<th class="${c === k ? 'cek-fokus' : ''}">${KAT[c].kolom}</th>`).join('')}</tr></thead>
           <tbody>${r.so.map(s => `
-            <tr><td><b>${esc(s.so_no)}</b></td><td class="wrap">${teks(s.customer)}</td><td>${teks(s.ext_doc)}</td><td>${tanggal(s.tanggal)}</td>
+            <tr><td><b>${esc(noDok(s.so_no))}</b></td><td class="wrap">${teks(s.customer)}</td><td>${teks(s.ext_doc)}</td><td>${tanggal(s.tanggal)}</td>
             <td>${teks(s.status)}</td><td class="num">${angka(s.kontrak)}</td>
             ${kolom.map(c => `<td class="${c === k ? 'cek-fokus' : ''}">${c === k ? nilaiAtauKosong(s[c]) : teks(s[c])}</td>`).join('')}</tr>`).join('')}
           </tbody>
