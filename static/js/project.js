@@ -70,7 +70,7 @@ function setupCari() {
     list.innerHTML = bagian.filter(b => b.items.length).map(b => `
       ${b.items.map(p => {
         const idx = i++;
-        const soCocok = p.so_cocok ? `<span class="badge b-blue">${sorot(p.so_cocok, q)}</span>` : '';
+        const soCocok = p.so_cocok ? `<span class="badge b-blue">${sorot(noDok(p.so_cocok), q)}</span>` : '';
         return `
           <div class="search-item ${idx === aktif ? 'aktif' : ''}" data-i="${idx}" role="option">
             <div class="search-utama"><b>${sorot(p.kode, q)}</b><span>${sorot(p.nama, q)}</span>${soCocok}</div>
@@ -614,7 +614,7 @@ function renderSo(rows, h = {}) {
         <td class="num">${desimal(r.kontrak_valas)}</td><td class="num">${desimal(r.nilai_so_valas)}</td>`;
     return `
       <tr class="so-row" data-so="${esc(r.so_no)}">
-        <td class="sticky"><span class="so-no">${PANAH}${esc(r.so_no)}</span></td>
+        <td class="sticky"><span class="so-no">${PANAH}${esc(noDok(r.so_no))}</span></td>
         <td>${badgeSo(r)}</td>
         <td>${tanggal(r.order_date)}</td>
         <td>${teks(r.external_document_no)}</td>
@@ -695,7 +695,7 @@ function aturLebarDetail() {
 const ukuran = v => ada(v) && Number(v) !== 0 ? qty(v) : STRIP;
 
 function renderLines(so, rows) {
-  if (!rows.length) return `<div class="loading">SO ${esc(so)} belum punya sales lines.</div>`;
+  if (!rows.length) return `<div class="loading">SO ${esc(noDok(so))} belum punya sales lines.</div>`;
   const body = rows.map(r => `
     <tr>
       <td class="beku">${teks(r.item_no)}</td>
@@ -716,7 +716,7 @@ function renderLines(so, rows) {
       <td>${barPersen(r.pct_ship)}</td>
     </tr>`).join('');
   return `
-    <div class="detail-title">Sales lines ${esc(so)} · ${rows.length} baris</div>
+    <div class="detail-title">Sales lines ${esc(noDok(so))} · ${rows.length} baris</div>
     <div class="table-wrap lines-wrap">
       <table class="tbl tbl-lines">
         <thead><tr>
@@ -734,7 +734,7 @@ async function bukaDokumen(so) {
   const modal = $('modal-dokumen');
   modal.hidden = false;
   document.body.style.overflow = 'hidden';
-  $('m-judul').textContent = `SO ${so}`;
+  $('m-judul').textContent = `SO ${noDok(so)}`;
   $('m-kpi').innerHTML = '<div class="loading">Memuat…</div>';
   $('tbl-pi').innerHTML = '';
   $('tbl-inv').innerHTML = '';
@@ -746,7 +746,7 @@ async function bukaDokumen(so) {
     const data = await ambilJson(`/api/so/${encodeURIComponent(so)}/dokumen`);
     state.dokumen = data;
     const s = data.so;
-    $('m-judul').textContent = `SO ${s.so_no} · ${s.customer || ''} · ${s.project_code || ''}`;
+    $('m-judul').textContent = `SO ${noDok(s.so_no)} · ${s.customer || ''} · ${s.project_code || ''}`;
     $('m-kpi').innerHTML = [
       ['Proforma Created', angka(s.pi_created)],
       ['Proforma Paid', angka(s.paid)],
@@ -925,7 +925,7 @@ const bacaNominal = v => {
 async function bukaKoreksi(so) {
   koreksi.so = so;
   koreksi.ubah = false;
-  $('k-sub').textContent = `SO ${so}`;
+  $('k-sub').textContent = `SO ${noDok(so)}`;
   $('k-isi').innerHTML = '<div class="loading">Memuat…</div>';
   $('k-foot').hidden = true;
   $('modal-koreksi').hidden = false;
@@ -944,7 +944,7 @@ async function muatKoreksi() {
 
 function renderKoreksi() {
   const d = koreksi.data;
-  $('k-sub').textContent = [`SO ${d.so.so_no}`, d.so.project_code, d.so.customer].filter(Boolean).join(' · ');
+  $('k-sub').textContent = [`SO ${noDok(d.so.so_no)}`, d.so.project_code, d.so.customer].filter(Boolean).join(' · ');
   const dl = f => `<datalist id="dl-${f}">${(d.opsi[f] || []).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
   const field = ([f, label]) => {
     const nilai = d.nilai[f];
