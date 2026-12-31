@@ -2,6 +2,8 @@ const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const state = { bulan: [], dari: '', sampai: '', sales: '', brand: [], rows: [], sales_list: [], satuBulan: false, closing: null, noMuat: 0, noSeri: 0 };
 
+const modeCo = document.getElementById('merk').dataset.grup === 'RSD';
+
 function tampilPesan(t) {
   $('pesan').textContent = t;
   $('pesan').hidden = !t;
@@ -83,7 +85,7 @@ async function init() {
     nilai: state.dari.slice(0, 7), maks: isoTgl(new Date()).slice(0, 7),
     ubah: b => { const [d, s] = rentangBulan(b); setRentang(d, s); }
   });
-  ambilJson('/api/projects/opsi').then(o => {
+  ambilJson('/api/projects/opsi?untuk=omzet').then(o => {
     const sel = $('f-sales');
     o.sales.forEach(v => { if (![...sel.options].some(x => x.value === v)) sel.add(new Option(v, v)); });
     sel.value = state.sales;
@@ -176,17 +178,21 @@ function renderKpiDetail() {
   const total = ev.reduce((a, o) => a + Number(o.nilai), 0);
   $('k-omzet').innerHTML = ringkas(total);
   const diakui = ev.filter(o => Number(o.ke) === 1).reduce((a, o) => a + Number(o.nilai), 0);
+  const dariJbv = modeCo ? state.rows.filter(r => r.sumber === 'JBV').reduce((a, r) => a + Number(r.nilai), 0) : 0;
   const perBrand = b => state.rows.filter(r => r.brand === b).flatMap(r => r.omzet.filter(o => o.masuk)).reduce((a, o) => a + Number(o.nilai), 0);
-  $('k-omzet-sub').textContent = adaBrand()
+  $('k-omzet-sub').textContent = modeCo ? `JBV ${fmtAngka.format(dariJbv)} · CV ${fmtAngka.format(total - dariJbv)}` : adaBrand()
     ? state.brand.map(b => [b, perBrand(b)]).filter(x => x[1]).map(([b, v]) => `${b} ${fmtAngka.format(v)}`).join(' · ')
     : `Diakui ${fmtAngka.format(diakui)} · Perubahan ${fmtAngka.format(total - diakui)}`;
   $('k-omzet').title = fmtAngka.format(total);
   const baru = ev.filter(o => Number(o.ke) === 1).length;
   $('k-jml').textContent = fmtAngka.format(ev.length);
-  $('k-jml-sub').textContent = `${baru} omzet diakui · ${ev.length - baru} perubahan · ${state.rows.length} SO`;
+  $('k-jml-sub').textContent = modeCo ? `${fmtAngka.format(new Set(state.rows.map(r => r.project_code).filter(Boolean)).size)} project`
+    : `${baru} omzet diakui · ${ev.length - baru} perubahan · ${state.rows.length} SO`;
   const list = state.sales_list;
   $('k-sales').textContent = fmtAngka.format(list.length);
-  if (state.satuBulan) {
+  if (modeCo) {
+    $('k-sales-sub').textContent = list.length && list[0].sales ? `Tertinggi ${list[0].sales}` : '';
+  } else if (state.satuBulan) {
     const adaGrup = list.filter(s => s.grup);
     const capai = adaGrup.filter(s => s.achieve).length;
     $('k-sales-sub').textContent = `${capai} dari ${adaGrup.length} sales achieve`;
@@ -305,7 +311,7 @@ function renderKota() {
     g.addEventListener('mousemove', e => {
       const box = el.getBoundingClientRect();
       const pct = total ? (s.nilai / total * 100).toFixed(1).replace('.', ',') : '0';
-      tip.innerHTML = `<b>${esc(s.kota)}</b><br>${fmtAngka.format(s.nilai)} · ${pct}%<br>${s.so} SO`;
+      tip.innerHTML = `<b>${esc(s.kota)}</b><br>${fmtAngka.format(s.nilai)} · ${pct}%<br>${s.so} ${modeCo ? 'CO' : 'SO'}`;
       tip.hidden = false;
       const x = Math.min(e.clientX - box.left + 12, box.width - tip.offsetWidth - 4);
       tip.style.left = `${Math.max(4, x)}px`;
@@ -357,7 +363,7 @@ async function aksiClosing(buka) {
 
 function barisCocok(r, q) {
   if (!q) return true;
-  return [r.so_no, r.customer, r.project_code, r.project_name, r.brand, r.sales, r.arsitek, r.kontraktor, r.pmsm]
+  return [r.so_no, r.customer, r.project_code, r.project_name, r.brand, r.sales, r.arsitek, r.kontraktor, r.pmsm, r.quo_no, r.penjual, r.so_bc]
     .some(v => String(v ?? '').toLowerCase().includes(q));
 }
 
@@ -379,9 +385,46 @@ const selProject = r => (!r.project_code ? STRIP
 
 const barisBaru = q => state.rows.filter(r => r.status !== 'PERUBAHAN' && barisCocok(r, q));
 
+function renderTabelCo(rows) {
+  const total = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+  $('judul-tabel').textContent = `Omzet ${labelPeriode()} · ${rows.length} CO`;
+  if (!rows.length) {
+    $('tbl-omzet').innerHTML = `<tbody><tr><td class="loading">${state.rows.length ? 'Tidak ada yang cocok dengan pencarian.' : 'Tidak ada omzet di periode ini.'}</td></tr></tbody>`;
+    return;
+  }
+  $('tbl-omzet').innerHTML = `
+    <thead><tr>
+      <th class="beku">CO No</th><th class="beku">Customer</th><th class="beku beku-akhir">Kode Project</th><th>Alamat Project</th><th>Tanggal</th>
+      <th class="num">Omzet</th><th class="num">FG Allure</th><th class="num">FG Aluplus</th><th>Sales</th><th>Arsitek</th><th>Kontraktor</th>
+      <th>Kota</th><th>QUO No</th><th>Penjual</th><th>SO BC</th><th>Brand</th>
+    </tr></thead>
+    <tbody>${rows.map(r => `
+    <tr>
+      <td class="beku"><b>${teks(r.co_no)}</b></td>
+      <td class="beku beku-teks" title="${esc(r.customer || '')}">${teks(r.customer)}</td>
+      <td class="beku beku-akhir">${r.so_bc ? selProject(r) : teks(r.project_code)}</td>
+      <td class="beku-teks" title="${esc(r.alamat || '')}">${teks(r.alamat)}</td>
+      <td>${tanggal(r.tanggal)}</td>
+      <td class="num"><b>${angka(r.nilai)}</b></td>
+      <td class="num">${Number(r.fg_allure) ? angka(r.fg_allure) : STRIP}</td>
+      <td class="num">${Number(r.fg_aluplus) ? angka(r.fg_aluplus) : STRIP}</td>
+      <td>${teks(r.sales)}</td>
+      <td>${teks(r.arsitek)}</td>
+      <td>${teks(r.kontraktor)}</td>
+      <td>${teks(r.kota)}</td>
+      <td>${teks(r.quo_no)}</td>
+      <td>${teks(r.penjual)}</td>
+      <td>${teks(r.so_bc)}</td>
+      <td>${teks(r.brand)}</td>
+    </tr>`).join('')}</tbody>
+    <tfoot><tr><td class="beku beku-akhir" colspan="3"><b>Total</b></td><td colspan="2"></td><td class="num"><b>${angka(total('nilai'))}</b></td><td class="num"><b>${angka(total('fg_allure'))}</b></td><td class="num"><b>${angka(total('fg_aluplus'))}</b></td><td colspan="8"></td></tr></tfoot>`;
+  bekukanKolom($('tbl-omzet'));
+}
+
 function renderTabel() {
   const q = $('cari-omzet').value.trim().toLowerCase();
   const rows = barisBaru(q);
+  if (modeCo) { renderTabelCo(rows); return; }
   const total = rows.reduce((a, r) => a + nilaiDiakui(r), 0);
   $('judul-tabel').textContent = `Omzet baru ${labelPeriode()} · ${rows.length} SO`;
   if (!rows.length) {
@@ -433,6 +476,7 @@ function urlBulan(b) {
 }
 
 function renderPerubahan() {
+  if (modeCo) return;
   const q = $('cari-omzet').value.trim().toLowerCase();
   const ev = state.rows.filter(r => barisCocok(r, q)).flatMap(r =>
     r.omzet.filter(o => o.masuk && Number(o.ke) > 1).map(o => ({ r, o })));
@@ -484,6 +528,30 @@ function bekukanKolom(tbl) {
 async function unduhExcel() {
   const q = $('cari-omzet').value.trim().toLowerCase();
   const angkaX = v => (ada(v) && v !== '' ? Number(v) : '');
+  const kirim = async sheets => {
+    const b = $('unduh-xlsx');
+    b.disabled = true;
+    try {
+      const grup = { MAX: 'alphamax', RSD: 'residential' }[$('merk').dataset.grup] || 'astral';
+      await unduhXlsx(`omzet-${grup}-${bulanTunggal() || `${state.dari}_${state.sampai}`}${state.sales ? `-${state.sales.replace(/[^A-Za-z0-9]+/g, '_')}` : ''}`, sheets);
+    } catch (e) {
+      tampilPesan(e.message);
+    } finally {
+      b.disabled = false;
+    }
+  };
+  if (modeCo) {
+    const co = barisBaru(q);
+    const jumlah = k => co.reduce((a, r) => a + Number(r[k] || 0), 0);
+    await kirim([{
+      nama: `Omzet ${labelPeriode()}`,
+      kolom: ['CO No', 'QUO No', 'Customer', 'Kode Project', 'Alamat Project', 'Kota', 'Tanggal', 'Omzet', 'FG Allure', 'FG Aluplus', 'Sales', 'Arsitek', 'Kontraktor', 'Penjual', 'SO BC', 'Brand'],
+      baris: co.map(r => [r.co_no ?? '', r.quo_no ?? '', r.customer ?? '', r.project_code ?? '', r.alamat ?? '', r.kota ?? '', String(r.tanggal).slice(0, 10),
+        Number(r.nilai), Number(r.fg_allure), Number(r.fg_aluplus), r.sales ?? '', r.arsitek ?? '', r.kontraktor ?? '', r.penjual ?? '', r.so_bc ?? '', r.brand ?? '']),
+      total: co.length ? ['Total', '', '', '', '', '', '', jumlah('nilai'), jumlah('fg_allure'), jumlah('fg_aluplus'), '', '', '', '', '', ''] : null
+    }]);
+    return;
+  }
   const umum = r => [r.so_no, r.customer ?? '', r.project_code ?? '', r.project_name ?? '', angkaX(r.kontrak), r.top ?? '',
     angkaX(r.cash_in), angkaX(r.ots)];
   const brand = adaBrand();
@@ -498,15 +566,7 @@ async function unduhExcel() {
     'Nilai Omzet', 'Sales', 'Arsitek', 'Kontraktor', 'PMSM', ...(brand ? ['Brand'] : [])];
   const total = kolom.map((k, i) => (i === 0 ? 'Total' : k === 'Nilai Omzet' ? baris.reduce((a, x) => a + Number(x[11] || 0), 0) : ''));
   const sheets = [{ nama: `Omzet ${labelPeriode()}`, kolom, baris, total: baris.length ? total : null }];
-  const b = $('unduh-xlsx');
-  b.disabled = true;
-  try {
-    await unduhXlsx(`omzet-${$('merk').dataset.grup === 'MAX' ? 'alphamax' : 'astral'}-${bulanTunggal() || `${state.dari}_${state.sampai}`}${state.sales ? `-${state.sales.replace(/[^A-Za-z0-9]+/g, '_')}` : ''}`, sheets);
-  } catch (e) {
-    tampilPesan(e.message);
-  } finally {
-    b.disabled = false;
-  }
+  await kirim(sheets);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -525,7 +585,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.sales = e.target.value;
     muat(true);
   });
-  os = OmzetSales($('os-omzet'));
+  os = OmzetSales($('os-omzet'), '', { polos: modeCo });
   muatClosing();
   init();
 });
